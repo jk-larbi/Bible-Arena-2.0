@@ -1,6 +1,16 @@
-# BibleArena 2.0 — Multiplayer Bible Gaming Platform
+<div align="center">
 
-**BibleArena 2.0** is an interactive, multiplayer Bible gaming platform designed with an editorial gaming aesthetic. Built with **Vite, React, TypeScript, and Tailwind CSS**, BibleArena offers 19 distinct biblical games, live competitive rooms, leaderboards, and daily scripture quests.
+# BibleArena 2.0
+
+**Play. Learn. Grow in the Word.**
+
+An interactive Bible gaming platform featuring 19 scripture-based games, multiplayer challenges, progression and competitive play.
+
+`React` · `TypeScript` · `Vite` · `Tailwind CSS` · `Supabase / Firebase`
+
+[Repository](https://github.com/jk-larbi/Bible-Arena-2.0) · [Live application](https://jk-larbi.github.io/Bible-Arena-2.0/)
+
+</div>
 
 ---
 
