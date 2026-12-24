@@ -275,133 +275,117 @@
 }
 
 
-/* Bible Arena unified brand theme.
-   The homepage palette is the source of truth across navigation, shared UI,
-   and every game screen. Correct/incorrect answer feedback remains semantic. */
+
+/* Bible Arena unified brand theme: the homepage is the source of truth. */
 @layer base {
   :root {
     --ba-primary: #D66B3D;
     --ba-primary-hover: #C05A2F;
     --ba-primary-soft: #F8E5DA;
     --ba-primary-strong: #A94E2D;
-    /* Legacy blue token now resolves to the single brand accent. */
     --color-blue: var(--ba-primary);
   }
-
-  ::selection {
-    color: #fff;
-    background: var(--ba-primary);
-  }
-
+  ::selection { color: #fff; background: var(--ba-primary); }
   :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
     outline-color: var(--ba-primary);
   }
 }
 
-/* Normalize existing blue/orange/amber/purple accent utilities without
-   touching emerald success, rose/red error, or neutral ink/parchment surfaces. */
-:where(
-  [class*="text-[#3156C9]"],
-  [class*="text-[#D66B3D]"],
-  [class*="text-[#A94E2D]"],
-  [class*="text-blue-"],
-  [class*="text-indigo-"],
-  [class*="text-sky-"],
-  [class*="text-cyan-"],
-  [class*="text-amber-"],
-  [class*="text-orange-"],
-  [class*="text-violet-"],
-  [class*="text-purple-"]
-) {
-  color: var(--ba-primary) !important;
-}
-
-:where(
-  [class*="bg-[#3156C9]"],
-  [class*="bg-[#D66B3D]"],
-  [class*="bg-[#C05A2F]"],
-  [class*="bg-blue-"],
-  [class*="bg-indigo-"],
-  [class*="bg-sky-"],
-  [class*="bg-cyan-"],
-  [class*="bg-amber-"],
-  [class*="bg-orange-"],
-  [class*="bg-violet-"],
-  [class*="bg-purple-"]
-) {
-  background-color: var(--ba-primary) !important;
-}
-
-:where(
-  [class*="bg-blue-50"], [class*="bg-blue-100"], [class*="bg-blue-200"],
-  [class*="bg-indigo-50"], [class*="bg-indigo-100"], [class*="bg-indigo-200"],
-  [class*="bg-sky-50"], [class*="bg-sky-100"], [class*="bg-sky-200"],
-  [class*="bg-cyan-50"], [class*="bg-cyan-100"], [class*="bg-cyan-200"],
-  [class*="bg-amber-50"], [class*="bg-amber-100"], [class*="bg-amber-200"],
-  [class*="bg-orange-50"], [class*="bg-orange-100"], [class*="bg-orange-200"],
-  [class*="bg-violet-50"], [class*="bg-violet-100"], [class*="bg-violet-200"],
-  [class*="bg-purple-50"], [class*="bg-purple-100"], [class*="bg-purple-200"]
-) {
-  background-color: var(--ba-primary-soft) !important;
-}
-
-:where(
-  [class*="border-[#3156C9]"],
-  [class*="border-[#D66B3D]"],
-  [class*="border-blue-"],
-  [class*="border-indigo-"],
-  [class*="border-sky-"],
-  [class*="border-cyan-"],
-  [class*="border-amber-"],
-  [class*="border-orange-"],
-  [class*="border-violet-"],
-  [class*="border-purple-"]
-) {
+/* Existing accent utilities resolve to the homepage Burnt Orange.
+   Green success and red error feedback are intentionally left semantic. */
+:where([class^="text-[#3156C9]"], [class*=" text-[#3156C9]"],
+  [class^="text-[#D66B3D]"], [class*=" text-[#D66B3D]"],
+  [class^="text-[#A94E2D]"], [class*=" text-[#A94E2D]"],
+  [class^="text-blue-"], [class*=" text-blue-"],
+  [class^="text-indigo-"], [class*=" text-indigo-"],
+  [class^="text-sky-"], [class*=" text-sky-"],
+  [class^="text-cyan-"], [class*=" text-cyan-"],
+  [class^="text-amber-"], [class*=" text-amber-"],
+  [class^="text-orange-"], [class*=" text-orange-"],
+  [class^="text-violet-"], [class*=" text-violet-"],
+  [class^="text-purple-"], [class*=" text-purple-"]) { color: var(--ba-primary) !important; }
+:where([class^="bg-[#3156C9]"], [class*=" bg-[#3156C9]"],
+  [class^="bg-[#D66B3D]"], [class*=" bg-[#D66B3D]"],
+  [class^="bg-[#C05A2F]"], [class*=" bg-[#C05A2F]"],
+  [class^="bg-blue-"], [class*=" bg-blue-"],
+  [class^="bg-indigo-"], [class*=" bg-indigo-"],
+  [class^="bg-sky-"], [class*=" bg-sky-"],
+  [class^="bg-cyan-"], [class*=" bg-cyan-"],
+  [class^="bg-amber-"], [class*=" bg-amber-"],
+  [class^="bg-orange-"], [class*=" bg-orange-"],
+  [class^="bg-violet-"], [class*=" bg-violet-"],
+  [class^="bg-purple-"], [class*=" bg-purple-"]) { background-color: var(--ba-primary) !important; }
+:where([class^="bg-blue-50"], [class*=" bg-blue-50"],
+  [class^="bg-blue-100"], [class*=" bg-blue-100"],
+  [class^="bg-blue-200"], [class*=" bg-blue-200"],
+  [class^="bg-indigo-50"], [class*=" bg-indigo-50"],
+  [class^="bg-indigo-100"], [class*=" bg-indigo-100"],
+  [class^="bg-indigo-200"], [class*=" bg-indigo-200"],
+  [class^="bg-sky-50"], [class*=" bg-sky-50"],
+  [class^="bg-sky-100"], [class*=" bg-sky-100"],
+  [class^="bg-sky-200"], [class*=" bg-sky-200"],
+  [class^="bg-cyan-50"], [class*=" bg-cyan-50"],
+  [class^="bg-cyan-100"], [class*=" bg-cyan-100"],
+  [class^="bg-cyan-200"], [class*=" bg-cyan-200"],
+  [class^="bg-amber-50"], [class*=" bg-amber-50"],
+  [class^="bg-amber-100"], [class*=" bg-amber-100"],
+  [class^="bg-amber-200"], [class*=" bg-amber-200"],
+  [class^="bg-orange-50"], [class*=" bg-orange-50"],
+  [class^="bg-orange-100"], [class*=" bg-orange-100"],
+  [class^="bg-orange-200"], [class*=" bg-orange-200"],
+  [class^="bg-violet-50"], [class*=" bg-violet-50"],
+  [class^="bg-violet-100"], [class*=" bg-violet-100"],
+  [class^="bg-violet-200"], [class*=" bg-violet-200"],
+  [class^="bg-purple-50"], [class*=" bg-purple-50"],
+  [class^="bg-purple-100"], [class*=" bg-purple-100"],
+  [class^="bg-purple-200"], [class*=" bg-purple-200"]) { background-color: var(--ba-primary-soft) !important; }
+:where([class^="border-[#3156C9]"], [class*=" border-[#3156C9]"],
+  [class^="border-[#D66B3D]"], [class*=" border-[#D66B3D]"],
+  [class^="border-blue-"], [class*=" border-blue-"],
+  [class^="border-indigo-"], [class*=" border-indigo-"],
+  [class^="border-sky-"], [class*=" border-sky-"],
+  [class^="border-cyan-"], [class*=" border-cyan-"],
+  [class^="border-amber-"], [class*=" border-amber-"],
+  [class^="border-orange-"], [class*=" border-orange-"],
+  [class^="border-violet-"], [class*=" border-violet-"],
+  [class^="border-purple-"], [class*=" border-purple-"]) {
   border-color: color-mix(in srgb, var(--ba-primary) 38%, transparent) !important;
 }
-
-:where(
-  [class*="ring-blue-"],
-  [class*="ring-indigo-"],
-  [class*="ring-sky-"],
-  [class*="ring-amber-"],
-  [class*="ring-orange-"],
-  [class*="ring-violet-"],
-  [class*="ring-purple-"]
-) {
+:where([class^="ring-blue-"], [class*=" ring-blue-"],
+  [class^="ring-indigo-"], [class*=" ring-indigo-"],
+  [class^="ring-sky-"], [class*=" ring-sky-"],
+  [class^="ring-amber-"], [class*=" ring-amber-"],
+  [class^="ring-orange-"], [class*=" ring-orange-"],
+  [class^="ring-violet-"], [class*=" ring-violet-"],
+  [class^="ring-purple-"], [class*=" ring-purple-"]) {
   --tw-ring-color: color-mix(in srgb, var(--ba-primary) 24%, transparent) !important;
 }
-
-:where(
-  [class*="hover:bg-blue-"],
-  [class*="hover:bg-indigo-"],
-  [class*="hover:bg-sky-"],
-  [class*="hover:bg-cyan-"],
-  [class*="hover:bg-amber-"],
-  [class*="hover:bg-orange-"],
-  [class*="hover:bg-violet-"],
-  [class*="hover:bg-purple-"]
-):hover {
+:where([class^="hover:bg-blue-"], [class*=" hover:bg-blue-"],
+  [class^="hover:bg-indigo-"], [class*=" hover:bg-indigo-"],
+  [class^="hover:bg-sky-"], [class*=" hover:bg-sky-"],
+  [class^="hover:bg-cyan-"], [class*=" hover:bg-cyan-"],
+  [class^="hover:bg-amber-"], [class*=" hover:bg-amber-"],
+  [class^="hover:bg-orange-"], [class*=" hover:bg-orange-"],
+  [class^="hover:bg-violet-"], [class*=" hover:bg-violet-"],
+  [class^="hover:bg-purple-"], [class*=" hover:bg-purple-"]):hover {
   background-color: var(--ba-primary-hover) !important;
   color: #fff !important;
 }
-
-:where(
-  [class*="hover:text-blue-"],
-  [class*="hover:text-indigo-"],
-  [class*="hover:text-sky-"],
-  [class*="hover:text-amber-"],
-  [class*="hover:text-orange-"],
-  [class*="hover:text-violet-"],
-  [class*="hover:text-purple-"]
-):hover {
-  color: var(--ba-primary) !important;
-}
-
-:where([class*="focus:border-blue-"], [class*="focus:border-indigo-"], [class*="focus:border-amber-"], [class*="focus:border-orange-"]):focus {
-  border-color: var(--ba-primary) !important;
-}
-
-:where([class*="focus:ring-blue-"], [class*="focus:ring-indigo-"], [class*="focus:ring-amber-"], [class*="focus:ring-orange-"]):focus {
+:where([class^="hover:text-blue-"], [class*=" hover:text-blue-"],
+  [class^="hover:text-indigo-"], [class*=" hover:text-indigo-"],
+  [class^="hover:text-sky-"], [class*=" hover:text-sky-"],
+  [class^="hover:text-cyan-"], [class*=" hover:text-cyan-"],
+  [class^="hover:text-amber-"], [class*=" hover:text-amber-"],
+  [class^="hover:text-orange-"], [class*=" hover:text-orange-"],
+  [class^="hover:text-violet-"], [class*=" hover:text-violet-"],
+  [class^="hover:text-purple-"], [class*=" hover:text-purple-"]):hover { color: var(--ba-primary) !important; }
+:where([class^="focus:border-blue-"], [class*=" focus:border-blue-"],
+  [class^="focus:border-indigo-"], [class*=" focus:border-indigo-"],
+  [class^="focus:border-amber-"], [class*=" focus:border-amber-"],
+  [class^="focus:border-orange-"], [class*=" focus:border-orange-"]):focus { border-color: var(--ba-primary) !important; }
+:where([class^="focus:ring-blue-"], [class*=" focus:ring-blue-"],
+  [class^="focus:ring-indigo-"], [class*=" focus:ring-indigo-"],
+  [class^="focus:ring-amber-"], [class*=" focus:ring-amber-"],
+  [class^="focus:ring-orange-"], [class*=" focus:ring-orange-"]):focus {
   --tw-ring-color: color-mix(in srgb, var(--ba-primary) 24%, transparent) !important;
 }
