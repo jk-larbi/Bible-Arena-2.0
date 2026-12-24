@@ -6,16 +6,19 @@ import { RoomSharePanel } from '../components/RoomSharePanel';
 import {
   kickPlayerFromRoom,
   closeRoom,
+  createRoom,
   submitRoomAnswer,
   advanceRoomQuestion,
   finishRoomSession,
+  startRoomBoard,
 } from '../lib/rooms';
 import { notifyGameStarted } from '../services/notificationService';
 import { getGameById } from '../data/gamesList';
-import { getLevelChallenges } from '../lib/levels';
+import { getLevelChallenges, MAX_PUBLISHED_LEVELS, CHALLENGES_PER_LEVEL } from '../lib/levels';
 import type { ChallengeItem } from '../data/bibleContentBank';
 import { useAutoAdvance } from '../hooks/useRoomClock';
 import { useMultiplayerSync, SyncPlayer } from '../hooks/useMultiplayerSync';
+import RoomBoardPanel from '../components/RoomBoardPanel';
 import { AutoAdvanceBar } from '../components/AutoAdvanceBar';
 import { AnswerFeedback, Reveal } from '../components/AnswerFeedback';
 import {
@@ -52,6 +55,7 @@ export default function WaitingRoom() {
   const [challenges, setChallenges] = useState<ChallengeItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rematchBusy, setRematchBusy] = useState(false);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const [myPick, setMyPick] = useState<string | null>(null);
 
@@ -64,17 +68,52 @@ export default function WaitingRoom() {
 
   useAutoAdvance(room, phase);
 
-  // Load challenges whenever room's selected game is identified
+  // Load the complete published bank so the host can choose a match length.
+  // The selected question IDs are stored in the room and shared by every player.
   useEffect(() => {
-    if (room?.game_slug) {
-      getLevelChallenges(room.game_slug, 1)
-        .then(setChallenges)
-        .catch((e) => setError(e.message));
+    let cancelled = false;
+    if (!room?.game_slug) {
+      setChallenges([]);
+      return;
     }
+
+    Promise.all(
+      Array.from({ length: MAX_PUBLISHED_LEVELS }, (_, index) =>
+        getLevelChallenges(room.game_slug, index + 1)
+      )
+    )
+      .then((levels) => {
+        const allQuestions = levels.flat();
+        const expectedCount = MAX_PUBLISHED_LEVELS * CHALLENGES_PER_LEVEL;
+        if (!cancelled) {
+          setChallenges(allQuestions);
+          if (allQuestions.length !== expectedCount) {
+            setError(`Loaded ${allQuestions.length} of ${expectedCount} published questions. Please refresh the room and try again.`);
+          } else {
+            setError(null);
+          }
+        }
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : 'Questions could not be loaded.');
+      });
+
+    return () => { cancelled = true; };
   }, [room?.game_slug]);
 
+  const matchChallenges: ChallengeItem[] = room?.status === 'playing' && room.question_ids?.length
+    ? room.question_ids
+        .map((id) => challenges.find((question) => question.id === id))
+        .filter((question): question is ChallengeItem => Boolean(question))
+    : challenges;
+
   const currentChallenge: ChallengeItem | undefined =
-    challenges[room?.current_question_index ?? 0] || challenges[0];
+    matchChallenges[room?.current_question_index ?? 0] || matchChallenges[0];
+
+  const sharedBoardType = room?.game_slug === 'scripture-scramble' || room?.game_slug === 'bible-crossword' ||
+    room?.game_slug === 'bible-word-search' || room?.game_slug === 'verse-builder' ||
+    room?.game_slug === 'complete-the-scripture' || room?.game_slug === 'complete-scripture';
+
 
   // Reset interactive challenge state when question changes
   useEffect(() => {
@@ -134,7 +173,7 @@ export default function WaitingRoom() {
   }, [phase, room?.current_question_index, room, currentChallenge, myPick]);
 
   const isLastQuestion = Boolean(
-    room && challenges.length > 0 && room.current_question_index + 1 >= challenges.length
+    room && matchChallenges.length > 0 && room.current_question_index + 1 >= matchChallenges.length
   );
 
   async function handleToggleReady() {
@@ -176,42 +215,94 @@ export default function WaitingRoom() {
     }
   }
 
+  async function handleRematch() {
+    if (!isHost || !room || rematchBusy) return;
+    setRematchBusy(true);
+    setError(null);
+    try {
+      const displayName = currentPlayer?.display_name
+        || user?.user_metadata?.username
+        || user?.user_metadata?.full_name
+        || user?.email?.split('@')[0]
+        || 'Host';
+      const nextRoom = await createRoom(room.game_slug, displayName);
+      nav(`/room/${nextRoom.id}`);
+    } catch (err) {
+      setError((err as Error).message || 'A new rematch room could not be created.');
+    } finally {
+      setRematchBusy(false);
+    }
+  }
+
   async function handleStartGame() {
     if (!roomId || !isHost || busy) return;
     setBusy(true);
+    setError(null);
     try {
-      const questionIds = challenges.map((q) => q.id);
-      const { error: err } = await supabase.rpc('start_game', {
+      const expectedCount = MAX_PUBLISHED_LEVELS * CHALLENGES_PER_LEVEL;
+      if (challenges.length !== expectedCount) {
+        throw new Error(`This game has ${challenges.length} of ${expectedCount} published questions loaded. Please refresh the room and try again.`);
+      }
+
+      const requestedCount = Number(room?.settings?.questionCount ?? 150);
+      if (!Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > challenges.length) {
+        throw new Error('The selected question count is invalid. Please recreate the room and choose between 1 and 150 questions.');
+      }
+
+      // Shuffle the full bank and take the host-selected number. These exact IDs
+      // are saved to the room, so every player sees the same questions in order.
+      const shuffledQuestions = [...challenges];
+      for (let i = shuffledQuestions.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [shuffledQuestions[i], shuffledQuestions[j]] = [shuffledQuestions[j], shuffledQuestions[i]];
+      }
+      const questionIds = shuffledQuestions.slice(0, requestedCount).map((q) => q.id);
+      const { error: startError } = await supabase.rpc('start_game', {
         p_room: roomId,
         p_question_ids: questionIds,
       });
-      if (err) {
-        await supabase
-          .from('rooms')
-          .update({
-            status: 'playing',
-            question_started_at: new Date().toISOString(),
-            current_question_index: 0,
-            question_ids: questionIds,
-          })
-          .eq('id', roomId);
+      if (startError) throw new Error(startError.message);
+
+      // Initialize a server-owned shared board for the five board-style game formats.
+      if (sharedBoardType && room && currentChallenge) {
+        const privateStates: Record<string, { tiles: string[] }> = {};
+        for (const player of players) {
+          if (!player.user_id) continue;
+          const tiles = [...currentChallenge.options];
+          for (let i = tiles.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+          }
+          privateStates[player.user_id] = { tiles };
+        }
+        const boardType = room.game_slug === 'scripture-scramble' ? 'scramble'
+          : room.game_slug === 'bible-crossword' ? 'crossword'
+          : room.game_slug === 'bible-word-search' ? 'word_search'
+          : room.game_slug === 'verse-builder' ? 'verse_builder'
+          : 'complete_scripture';
+        await startRoomBoard(room.id, boardType, {
+          question_id: currentChallenge.id,
+          prompt: currentChallenge.question_text,
+          board_revision: 1,
+          last_move: null,
+        }, privateStates);
       }
 
-      // Notify other players
+      // Notify other players after the database confirms the game has started.
       const hostName = currentPlayer?.display_name || 'Host';
       for (const p of players) {
         if (p.user_id && p.user_id !== user?.id) {
           try {
             await notifyGameStarted(p.user_id, hostName, roomId);
           } catch {
-            // Non-blocking
+            // Notifications are non-blocking; room state is already authoritative.
           }
         }
       }
 
       await refetch();
     } catch (err) {
-      setError((err as Error).message);
+      setError((err as Error).message || 'The game could not be started. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -240,6 +331,21 @@ export default function WaitingRoom() {
       await refetch();
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleEndMatch() {
+    if (!room || !isHost || busy) return;
+    if (!window.confirm('End this match now for everyone? The current scores will be saved and all players will see the final standings.')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await finishRoomSession(room.id);
+      await refetch();
+    } catch (err) {
+      setError((err as Error).message || 'The match could not be ended.');
     } finally {
       setBusy(false);
     }
@@ -523,6 +629,14 @@ export default function WaitingRoom() {
             Live Multiplayer Arena
           </span>
           <h1 className="font-serif text-2xl sm:text-3xl font-bold">{gameInfo?.title}</h1>
+          {gameInfo?.imageFile && (
+            <img
+              src={`${import.meta.env.BASE_URL}assets/games/${gameInfo.imageFile.replace(/\\.(png|jpe?g)$/i, '.webp')}`}
+              alt={`${gameInfo.title} game artwork`}
+              className="mt-2 h-16 w-28 rounded-xl object-cover border border-[#E3D9C6] shadow-sm"
+              onError={(event) => { event.currentTarget.src = `${import.meta.env.BASE_URL}assets/games/${gameInfo.imageFile}`; }}
+            />
+          )}
         </div>
         <Link to="/multiplayer" className="text-sm font-semibold text-[#5A6275] hover:text-[#171B24]">
           ← Exit
@@ -537,7 +651,7 @@ export default function WaitingRoom() {
         <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-xl border border-[#171B24]/10 text-[#171B24] space-y-6">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-[#D66B3D]">
-              Question {room.current_question_index + 1} of {challenges.length}
+              Question {room.current_question_index + 1} of {matchChallenges.length}
             </span>
             {phase === 'answering' ? (
               <span className="tabular-nums font-mono text-[#D66B3D] font-bold text-base sm:text-lg flex items-center gap-1">
@@ -557,7 +671,7 @@ export default function WaitingRoom() {
           </div>
 
           {/* Interactive Mechanic */}
-          {renderInteractiveMechanic()}
+          {sharedBoardType && roomId && currentChallenge ? <RoomBoardPanel roomId={roomId} gameSlug={room.game_slug} challenge={currentChallenge} players={players} isHost={isHost} /> : renderInteractiveMechanic()}
 
           {/* Submission status banner */}
           {phase === 'answering' && myPick !== null && (
@@ -579,15 +693,24 @@ export default function WaitingRoom() {
             </div>
           )}
 
-          {/* Host Next Question Control */}
+          {/* Host Match Controls */}
           {isHost && (
-            <div className="pt-4 border-t border-[#F3EBDD] flex justify-end">
+            <div className="pt-4 border-t border-[#F3EBDD] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
+              <button
+                type="button"
+                onClick={handleEndMatch}
+                disabled={busy}
+                className="px-4 py-2.5 rounded-xl border border-red-200 text-red-700 bg-red-50 text-xs font-bold hover:bg-red-100 inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                End Match for Everyone
+              </button>
               <button
                 onClick={handleHostAdvance}
                 disabled={busy}
-                className="px-5 py-2.5 rounded-xl bg-[#171B24] text-white text-xs font-bold hover:bg-[#2b3140] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="px-5 py-2.5 rounded-xl bg-[#171B24] text-white text-xs font-bold hover:bg-[#2b3140] inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
-                <span>{isLastQuestion ? 'Complete Match (Host)' : 'Advance Next Round (Host)'}</span>
+                <span>{busy ? 'Please wait…' : isLastQuestion ? 'Complete Match (Host)' : 'Advance Next Round (Host)'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -604,7 +727,7 @@ export default function WaitingRoom() {
           <div>
             <h2 className="font-serif text-3xl font-extrabold text-[#171B24]">Match Finished!</h2>
             <p className="text-sm text-[#5A6275] mt-1">
-              Outstanding effort across all {challenges.length} rounds of {gameInfo?.title}.
+              Outstanding effort across all {matchChallenges.length} rounds of {gameInfo?.title}.
             </p>
           </div>
 
@@ -640,14 +763,25 @@ export default function WaitingRoom() {
             </div>
           )}
 
-          <div className="flex justify-center gap-3">
+          <div className="flex flex-col justify-center gap-3 sm:flex-row">
+            {isHost && (
+              <button
+                type="button"
+                disabled={rematchBusy}
+                onClick={handleRematch}
+                className="min-h-[48px] rounded-xl bg-[#D66B3D] px-6 font-semibold text-white hover:bg-[#c25a2c] transition-colors disabled:opacity-50"
+              >
+                {rematchBusy ? 'Creating Rematch…' : 'Start a Rematch'}
+              </button>
+            )}
             <button
               onClick={() => nav('/multiplayer')}
-              className="min-h-[48px] rounded-xl bg-[#D66B3D] px-6 font-semibold text-white hover:bg-[#c25a2c] transition-colors"
+              className="min-h-[48px] rounded-xl border border-[#171B24]/15 bg-white px-6 font-semibold text-[#171B24] hover:bg-[#F3EBDD] transition-colors"
             >
               Return to Multiplayer
             </button>
           </div>
+          {isHost && <p className="text-xs text-[#5A6275]">A fresh room PIN and QR code will be created so everyone can join the next match.</p>}
         </div>
       )}
 
@@ -745,12 +879,16 @@ export default function WaitingRoom() {
 
             {isHost && (
               <div className="space-y-2">
+                <div className="rounded-xl border border-[#3156C9]/15 bg-[#3156C9]/5 p-3 text-xs text-[#5A6275]">
+                  <strong className="text-[#171B24]">{players.filter((p) => p.is_ready).length} of {players.length}</strong> players ready.
+                  {players.length < 2 ? ' Invite at least one other player to begin.' : players.some((p) => !p.is_ready) ? ' Waiting for everyone to mark themselves ready.' : ' Everyone is ready. Let the battle begin!'}
+                </div>
                 <button
                   onClick={handleStartGame}
-                  disabled={busy}
+                  disabled={busy || players.length < 2 || players.some((p) => !p.is_ready)}
                   className="min-h-[48px] w-full rounded-xl bg-[#D66B3D] font-semibold text-white shadow hover:bg-[#c25a2c] transition-colors disabled:opacity-50"
                 >
-                  {busy ? 'Starting Game…' : `Start ${gameInfo?.title || 'Game'} (Host)`}
+                  {busy ? 'Starting Game…' : players.length < 2 ? 'Waiting for Players…' : players.some((p) => !p.is_ready) ? 'Waiting for Everyone to Be Ready…' : `Start ${gameInfo?.title || 'Game'} (Host)`}
                 </button>
 
                 <button

@@ -16,7 +16,9 @@ export const inviteLink = (code: string) => {
   const origin = typeof window !== 'undefined' && window.location?.origin
     ? window.location.origin
     : 'https://biblearena.app';
-  return `${origin}/join/${code}`;
+  const basePath = import.meta.env?.BASE_URL || '/';
+  const normalizedBase = basePath.endsWith('/') ? basePath : `${basePath}/`;
+  return `${origin}${normalizedBase}join/${code}`;
 };
 
 export async function createRoom(gameSlug: string, displayName: string, settings = {}) {
@@ -124,94 +126,88 @@ export interface RoomAnswerResult {
   current_score: number;
 }
 
-// Memory store for local/offline simulation fallback (test runners and offline guests)
-const localRoomSubmissions: Record<string, Set<string>> = {};
-const localRoomScores: Record<string, number> = {};
-
+/**
+ * Room answers must be graded and recorded by the database.
+ * Never fall back to client-side grading: it can create divergent scores
+ * between devices and bypass the room's one-answer-per-player constraint.
+ */
 export async function submitRoomAnswer(
   roomId: string,
   questionId: string,
   answer: string,
   durationMs: number = 0,
-  clientQuestion?: { correct_answer: string; explanation: string; reference: string },
-  playerId?: string
+  _clientQuestion?: { correct_answer: string; explanation: string; reference: string },
+  _playerId?: string
 ): Promise<RoomAnswerResult> {
-  const normAnswer = answer.trim();
+  const { data, error } = await supabase.rpc('submit_room_answer', {
+    p_room: roomId,
+    p_question_id: questionId,
+    p_answer: answer.trim(),
+    p_duration_ms: Math.max(0, Math.floor(durationMs)),
+  });
 
-  try {
-    const { data, error } = await supabase.rpc('submit_room_answer', {
-      p_room: roomId,
-      p_question_id: questionId,
-      p_answer: normAnswer,
-      p_duration_ms: durationMs,
-    });
-
-    if (!error && data?.[0]) {
-      const row = data[0];
-      return {
-        is_correct: Boolean(row.is_correct),
-        correct_answer: row.correct_answer || clientQuestion?.correct_answer || '',
-        explanation: row.explanation || clientQuestion?.explanation || '',
-        reference: row.reference || clientQuestion?.reference || '',
-        marks_awarded: Number(row.marks_awarded) || (row.is_correct ? 10 : 0),
-        current_score: Number(row.current_score) || 0,
-      };
-    }
-  } catch {
-    // Fallthrough to deterministic local evaluation
-  }
-
-  // Local/offline evaluation fallback per player per question
-  const playerKey = playerId || 'player-self';
-  const subKey = `${roomId}:${playerKey}:${questionId}`;
-  if (!localRoomSubmissions[roomId]) localRoomSubmissions[roomId] = new Set();
-  if (localRoomSubmissions[roomId].has(subKey)) {
-    throw new Error('Answer already submitted for this challenge');
-  }
-  localRoomSubmissions[roomId].add(subKey);
-
-  const expected = clientQuestion?.correct_answer?.trim() || '';
-  const isCorrect = expected.length > 0 && normAnswer.toLowerCase() === expected.toLowerCase();
-  const marks = isCorrect ? 10 : 0;
-  const scoreKey = `${roomId}:${playerKey}`;
-  localRoomScores[scoreKey] = (localRoomScores[scoreKey] || 0) + marks;
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not confirm your answer.');
 
   return {
-    is_correct: isCorrect,
-    correct_answer: expected,
-    explanation: clientQuestion?.explanation || '',
-    reference: clientQuestion?.reference || '',
-    marks_awarded: marks,
-    current_score: localRoomScores[roomId],
+    is_correct: Boolean(row.is_correct),
+    correct_answer: row.correct_answer || '',
+    explanation: row.explanation || '',
+    reference: row.reference || '',
+    marks_awarded: Number(row.marks_awarded) || 0,
+    current_score: Number(row.current_score) || 0,
   };
 }
 
 export async function advanceRoomQuestion(roomId: string, fromIndex: number): Promise<void> {
-  try {
-    const { error } = await supabase.rpc('advance_room_question', {
-      p_room: roomId,
-      p_from_index: fromIndex,
-    });
-    if (error) {
-      // Fallback direct update
-      await supabase.from('rooms').update({
-        current_question_index: fromIndex + 1,
-        question_started_at: new Date().toISOString(),
-      }).eq('id', roomId);
-    }
-  } catch {
-    // Non-blocking
-  }
+  const { error } = await supabase.rpc('advance_room_question', {
+    p_room: roomId,
+    p_from_index: fromIndex,
+  });
+  if (error) throw new Error(error.message);
 }
 
 export async function finishRoomSession(roomId: string): Promise<void> {
-  try {
-    const { error } = await supabase.rpc('finish_room_session', { p_room: roomId });
-    if (error) {
-      await supabase.from('rooms').update({ status: 'finished' }).eq('id', roomId);
-    }
-  } catch {
-    await supabase.from('rooms').update({ status: 'finished' }).eq('id', roomId);
-  }
+  const { error } = await supabase.rpc('finish_room_session', { p_room: roomId });
+  if (error) throw new Error(error.message);
 }
 
+export type RoomBoardType = 'scramble' | 'crossword' | 'word_search' | 'verse_builder' | 'complete_scripture';
+export interface RoomBoardSnapshot {
+  room_id: string;
+  board_type: RoomBoardType;
+  board_state: Record<string, unknown>;
+  player_order: string[];
+  current_turn_index: number;
+  turn_number: number;
+  revision: number;
+  status: 'active' | 'completed';
+  updated_at: string;
+}
+export async function startRoomBoard(roomId: string, boardType: RoomBoardType, initialState: Record<string, unknown>, privateStates: Record<string, unknown> = {}) {
+  const { data, error } = await supabase.rpc('start_room_board', {
+    p_room: roomId, p_board_type: boardType, p_initial_state: initialState, p_player_private_states: privateStates,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+export async function submitRoomBoardMove(roomId: string, revision: number, moveType: string, payload: Record<string, unknown>, privateState?: Record<string, unknown>) {
+  const { data, error } = await supabase.rpc('submit_room_board_move', {
+    p_room: roomId, p_expected_revision: revision, p_move_type: moveType, p_move_payload: payload, p_private_state: privateState ?? null,
+  });
+  if (error) throw new Error(error.message);
+  return data;
+}
+export async function fetchRoomBoard(roomId: string): Promise<RoomBoardSnapshot | null> {
+  const { data, error } = await supabase.from('room_board_states').select('*').eq('room_id', roomId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as RoomBoardSnapshot | null;
+}
+export function subscribeToRoomBoard(roomId: string, onChange: () => void) {
+  const channel = supabase.channel(`room-board:${roomId}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_board_states', filter: `room_id=eq.${roomId}` }, onChange)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'room_board_moves', filter: `room_id=eq.${roomId}` }, onChange)
+    .subscribe();
+  return () => { supabase.removeChannel(channel); };
+}

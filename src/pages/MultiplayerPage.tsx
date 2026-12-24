@@ -13,7 +13,6 @@ import {
   QrCode,
   KeyRound,
   SlidersHorizontal,
-  Sparkles,
   Camera,
   ArrowRight,
   Upload,
@@ -35,7 +34,7 @@ export const MultiplayerPage: React.FC = () => {
     user?.user_metadata?.username || user?.user_metadata?.full_name || ''
   );
   const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
-  const [questionCount, setQuestionCount] = useState<number>(5);
+  const [questionCount, setQuestionCount] = useState<number>(30);
   const [timeLimit, setTimeLimit] = useState<number>(20);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -215,14 +214,18 @@ export const MultiplayerPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 text-[#171B24]">
-      {/* Top Header Navigation */}
-      <div className="flex items-center justify-between">
+    <div className="mx-auto max-w-7xl px-4 py-6 text-[#171B24] sm:px-6 sm:py-8 lg:px-8">
+      <div className="mb-8 flex items-center">
         <BackButton fallback="/" />
       </div>
 
+      <div className="mb-6 rounded-2xl border border-[#3156C9]/15 bg-white p-4 shadow-sm sm:flex sm:items-center sm:justify-between">
+        <div><p className="font-extrabold text-[#171B24]">Create your own Scripture Challenge</p><p className="mt-1 text-sm text-[#5A6275]">Write Bible questions and invite friends with a link or code.</p></div>
+        <button type="button" onClick={() => nav('/community-challenges')} className="mt-3 rounded-xl bg-[#3156C9] px-4 py-2.5 text-sm font-bold text-white sm:mt-0">Community Challenges</button>
+      </div>
+
       {/* Hero Header */}
-      <div className="text-center max-w-2xl mx-auto space-y-3">
+      <div className="text-center max-w-2xl mx-auto space-y-3 mb-8">
         <span className="px-3.5 py-1.5 rounded-full bg-[#D66B3D]/10 text-xs font-extrabold text-[#D66B3D] uppercase tracking-wider">
           Multiplayer Arenas
         </span>
@@ -235,94 +238,48 @@ export const MultiplayerPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="max-w-md mx-auto p-4 rounded-2xl bg-red-100 text-red-700 text-sm font-semibold text-center border border-red-200">
+        <div className="max-w-md mx-auto p-4 rounded-2xl bg-red-100 text-red-700 text-sm font-semibold text-center border border-red-200 mb-6">
           {error}
         </div>
       )}
 
-      {/* Primary 3 Action Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
-        
-        {/* 1. Host a Game Card */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#171B24]/10 shadow-lg flex flex-col justify-between hover:shadow-xl transition-shadow">
-          <div>
-            <div className="w-14 h-14 rounded-2xl bg-[#D66B3D] text-white flex items-center justify-center mb-5 shadow-md">
-              <Gamepad2 className="w-7 h-7" />
-            </div>
-            <h2 className="font-serif font-bold text-2xl text-[#171B24] mb-2">Host a Game</h2>
-            <p className="text-xs sm:text-sm text-[#171B24]/70 mb-6 leading-relaxed">
-              Select a Bible game, configure rules, and generate an instant live room with a scannable QR code and PIN.
-            </p>
-          </div>
+      {/* Compact icon-and-label actions */}
+      <div className="mx-auto grid w-full max-w-4xl grid-cols-3 items-stretch gap-3 sm:gap-5">
+        <button
+          type="button"
+          onClick={() => setIsHostModalOpen(true)}
+          aria-label="Host a Game"
+          className="group flex min-h-[142px] w-full flex-col items-center justify-center gap-4 rounded-2xl border border-[#171B24]/10 bg-white px-2 py-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#D66B3D]/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#D66B3D]/20 active:scale-[0.98] sm:min-h-[170px] sm:gap-5 sm:rounded-3xl sm:py-6"
+        >
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#D66B3D] text-white shadow-sm transition-transform duration-300 group-hover:scale-110 sm:h-[72px] sm:w-[72px] sm:rounded-[1.4rem]">
+            <Gamepad2 className="h-8 w-8 sm:h-10 sm:w-10" strokeWidth={2.1} />
+          </span>
+          <span className="block font-serif text-base font-bold leading-tight text-[#171B24] sm:text-xl">Host a Game</span>
+        </button>
 
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full bg-[#D66B3D] hover:bg-[#c25a2c] text-white min-h-[48px] shadow-sm"
-            onClick={() => setIsHostModalOpen(true)}
-          >
-            <span>Choose Game & Host</span>
-            <ArrowRight className="w-4 h-4 ml-1" />
-          </Button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setIsScanModalOpen(true)}
+          aria-label="Scan QR Code"
+          className="group flex min-h-[142px] w-full flex-col items-center justify-center gap-4 rounded-2xl border border-[#171B24]/10 bg-white px-2 py-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#3156C9]/40 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#3156C9]/20 active:scale-[0.98] sm:min-h-[170px] sm:gap-5 sm:rounded-3xl sm:py-6"
+        >
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#3156C9] text-white shadow-sm transition-transform duration-300 group-hover:scale-110 sm:h-[72px] sm:w-[72px] sm:rounded-[1.4rem]">
+            <QrCode className="h-8 w-8 sm:h-10 sm:w-10" strokeWidth={2.1} />
+          </span>
+          <span className="block font-serif text-base font-bold leading-tight text-[#171B24] sm:text-xl">Scan QR Code</span>
+        </button>
 
-        {/* 2. Join with Camera QR Scanner Card */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#171B24]/10 shadow-lg flex flex-col justify-between hover:shadow-xl transition-shadow">
-          <div>
-            <div className="w-14 h-14 rounded-2xl bg-[#3156C9] text-white flex items-center justify-center mb-5 shadow-md">
-              <QrCode className="w-7 h-7" />
-            </div>
-            <h2 className="font-serif font-bold text-2xl text-[#171B24] mb-2">Scan QR Code</h2>
-            <p className="text-xs sm:text-sm text-[#171B24]/70 mb-6 leading-relaxed">
-              Use your smartphone camera or upload a QR image to scan and jump directly into a room.
-            </p>
-          </div>
-
-          <Button
-            variant="primary"
-            size="lg"
-            className="w-full bg-[#3156C9] hover:bg-[#2544A5] text-white min-h-[48px] shadow-sm"
-            onClick={() => setIsScanModalOpen(true)}
-          >
-            <Camera className="w-4 h-4 mr-1" />
-            <span>Open Camera Scanner</span>
-          </Button>
-        </div>
-
-        {/* 3. Join with PIN / Link Card */}
-        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#171B24]/10 shadow-lg flex flex-col justify-between hover:shadow-xl transition-shadow">
-          <div>
-            <div className="w-14 h-14 rounded-2xl bg-[#171B24] text-white flex items-center justify-center mb-5 shadow-md">
-              <KeyRound className="w-7 h-7" />
-            </div>
-            <h2 className="font-serif font-bold text-2xl text-[#171B24] mb-2">Join with PIN</h2>
-            <p className="text-xs sm:text-sm text-[#171B24]/70 mb-4 leading-relaxed">
-              Enter a 6-character room code provided by your host to join the waiting lobby.
-            </p>
-
-            <div className="mb-4">
-              <input
-                type="text"
-                value={pinCode}
-                onChange={(e) => setPinCode(normalizeCode(e.target.value).slice(0, 6))}
-                placeholder="e.g. ABC123"
-                className="w-full px-4 py-3 rounded-2xl bg-[#F3EBDD] border border-[#171B24]/15 font-mono text-center uppercase text-xl tracking-[0.2em] text-[#171B24] focus:outline-none focus:ring-2 focus:ring-[#3156C9]"
-                autoCapitalize="characters"
-              />
-            </div>
-          </div>
-
-          <Button
-            variant="secondary"
-            size="lg"
-            className="w-full bg-[#171B24] hover:bg-[#2b3140] text-white min-h-[48px]"
-            onClick={handleJoinWithPin}
-            disabled={pinCode.length > 0 && !isValidCode(pinCode)}
-          >
-            <span>Enter Room</span>
-          </Button>
-        </div>
-
+        <button
+          type="button"
+          onClick={() => nav('/join')}
+          aria-label="Join with PIN"
+          className="group flex min-h-[142px] w-full flex-col items-center justify-center gap-4 rounded-2xl border border-[#171B24]/10 bg-white px-2 py-5 text-center shadow-sm transition-all duration-300 hover:-translate-y-1 hover:border-[#171B24]/30 hover:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#171B24]/15 active:scale-[0.98] sm:min-h-[170px] sm:gap-5 sm:rounded-3xl sm:py-6"
+        >
+          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#171B24] text-white shadow-sm transition-transform duration-300 group-hover:scale-110 sm:h-[72px] sm:w-[72px] sm:rounded-[1.4rem]">
+            <KeyRound className="h-8 w-8 sm:h-10 sm:w-10" strokeWidth={2.1} />
+          </span>
+          <span className="block font-serif text-base font-bold leading-tight text-[#171B24] sm:text-xl">Join with PIN</span>
+        </button>
       </div>
 
       {/* Host Game Modal */}
@@ -337,24 +294,35 @@ export const MultiplayerPage: React.FC = () => {
             <label className="block text-xs font-bold uppercase tracking-wider text-[#5A6275]">
               1. Choose Game to Host
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-56 overflow-y-auto pr-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto pr-1">
               {GAMES_LIST.map((game) => {
                 const isSelected = selectedGame.id === game.id;
                 return (
                   <div
                     key={game.id}
                     onClick={() => setSelectedGame(game)}
-                    className={`p-3 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 ${
+                    className={`p-2.5 rounded-2xl border transition-all cursor-pointer flex items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D66B3D] ${
                       isSelected
                         ? 'bg-[#3156C9] text-white border-[#3156C9] shadow-sm font-bold'
                         : 'bg-[#F3EBDD] border-[#171B24]/10 hover:bg-[#EADBCE]'
                     }`}
                   >
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${isSelected ? 'bg-white/20 text-white' : 'bg-white text-[#3156C9]'}`}>
-                      <Sparkles className="w-4 h-4" />
+                    <div className="w-[76px] h-[62px] rounded-xl overflow-hidden shrink-0 bg-[#171B24]/10 border border-black/5">
+                      <img
+                        src={`${import.meta.env.BASE_URL}assets/games/${game.imageFile.replace(/\.(png|jpe?g)$/i, '.webp')}`}
+                        alt={`${game.title} game artwork`}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                        onError={(event) => {
+                          const image = event.currentTarget;
+                          if (!image.src.endsWith(game.imageFile)) {
+                            image.src = `${import.meta.env.BASE_URL}assets/games/${game.imageFile}`;
+                          }
+                        }}
+                      />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm truncate">{game.title}</p>
+                      <p className="text-sm leading-snug line-clamp-2">{game.title}</p>
                       <p className={`text-[10px] truncate ${isSelected ? 'text-white/80' : 'text-[#5A6275]'}`}>
                         {game.category}
                       </p>
@@ -362,6 +330,21 @@ export const MultiplayerPage: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+            <div className="flex items-center gap-3 rounded-2xl border border-[#3156C9]/20 bg-[#3156C9]/5 p-3">
+              <img
+                src={`${import.meta.env.BASE_URL}assets/games/${selectedGame.imageFile.replace(/\.(png|jpe?g)$/i, '.webp')}`}
+                alt={`${selectedGame.title} selected artwork`}
+                className="h-16 w-24 rounded-xl object-cover bg-white"
+                onError={(event) => {
+                  event.currentTarget.src = `${import.meta.env.BASE_URL}assets/games/${selectedGame.imageFile}`;
+                }}
+              />
+              <div className="min-w-0 text-left">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#3156C9]">Selected for hosting</p>
+                <p className="font-bold text-sm text-[#171B24]">{selectedGame.title}</p>
+                <p className="text-[11px] text-[#5A6275]">{selectedGame.category}</p>
+              </div>
             </div>
           </div>
 
@@ -407,9 +390,9 @@ export const MultiplayerPage: React.FC = () => {
                   onChange={(e) => setQuestionCount(Number(e.target.value))}
                   className="w-full p-2.5 rounded-xl bg-white border border-[#171B24]/15 font-semibold text-[#171B24]"
                 >
-                  <option value={5}>5 Questions</option>
-                  <option value={10}>10 Questions</option>
-                  <option value={15}>15 Questions</option>
+                  {[10, 20, 30, 40, 50, 75, 100, 125, 150].map((count) => (
+                    <option key={count} value={count}>{count} Questions</option>
+                  ))}
                 </select>
               </div>
 

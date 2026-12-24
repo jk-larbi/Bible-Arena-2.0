@@ -14,6 +14,7 @@ export interface SyncRoom {
   question_duration_seconds: number;
   reveal_seconds: number;
   question_ids: string[];
+  settings?: Record<string, unknown>;
 }
 
 export interface SyncPlayer {
@@ -57,7 +58,7 @@ export function useMultiplayerSync(
   options: UseMultiplayerSyncOptions = {}
 ): UseMultiplayerSyncResult {
   const { pollIntervalMs = 1000, enabled = true, onPhaseChange } = options;
-  const { user } = useSession();
+  const { user, loading: authLoading } = useSession();
 
   const [room, setRoom] = useState<SyncRoom | null>(null);
   const [players, setPlayers] = useState<SyncPlayer[]>([]);
@@ -73,7 +74,7 @@ export function useMultiplayerSync(
 
   // Fast polling & RPC synchronization function
   const fetchSyncData = useCallback(async () => {
-    if (!roomId || !enabled || isFetchingRef.current) return;
+    if (!roomId || !enabled || authLoading || isFetchingRef.current) return;
     isFetchingRef.current = true;
 
     const t0 = Date.now();
@@ -95,6 +96,7 @@ export function useMultiplayerSync(
           question_duration_seconds: rawRoom.question_duration_seconds ?? 20,
           reveal_seconds: rawRoom.reveal_seconds ?? 5,
           question_ids: rawRoom.question_ids ?? [],
+          settings: rawRoom.settings ?? {},
         };
 
         setRoom(formattedRoom);
@@ -149,6 +151,7 @@ export function useMultiplayerSync(
           question_duration_seconds: r.question_duration_seconds ?? 20,
           reveal_seconds: r.reveal_seconds ?? 5,
           question_ids: r.question_ids ?? [],
+          settings: r.settings ?? {},
         };
         setRoom(formatted);
       }
@@ -170,7 +173,7 @@ export function useMultiplayerSync(
       setLoading(false);
       isFetchingRef.current = false;
     }
-  }, [roomId, enabled]);
+  }, [roomId, enabled, authLoading]);
 
   // High-frequency clock tick (every 150ms) to ensure smooth countdown without lag
   useEffect(() => {
@@ -183,7 +186,7 @@ export function useMultiplayerSync(
 
   // Main polling loop and visibility change management
   useEffect(() => {
-    if (!roomId || !enabled) return;
+    if (!roomId || !enabled || authLoading) return;
 
     fetchSyncData();
 
@@ -221,7 +224,7 @@ export function useMultiplayerSync(
       window.removeEventListener('focus', onVisibilityOrFocus);
       document.removeEventListener('visibilitychange', onVisibilityOrFocus);
     };
-  }, [roomId, enabled, pollIntervalMs, fetchSyncData]);
+  }, [roomId, enabled, authLoading, pollIntervalMs, fetchSyncData]);
 
   // Compute live synchronized phase, remaining seconds, and progress
   let phase: MultiplayerPhase = 'idle';

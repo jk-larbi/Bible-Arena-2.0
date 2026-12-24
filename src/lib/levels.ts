@@ -6,8 +6,13 @@ import {
   type ChallengeItem,
 } from '../data/bibleContentBank';
 
-export const CHALLENGES_PER_LEVEL = 10;
+export const CHALLENGES_PER_LEVEL = 5;
 export const DEFAULT_TOTAL_LEVELS = 50;
+export const MAX_PUBLISHED_LEVELS = 30;
+
+// These games intentionally use client-generated content. Keep their attempts local
+// so the server never grades a different question bank than the one shown to players.
+const LOCAL_CONTENT_GAMES = new Set(['bible-crossword', 'bible-chain-challenge', 'verse-builder', 'guess-the-emoji', 'complete-the-scripture', 'bible-character-quest', 'scripture-scramble', 'bible-match-up', 'bible-timeline', 'bible-puzzles', 'find-the-bible-book', 'bible-riddles', 'bible-geography-quest', 'bible-memory-challenge']);
 export type Stars = 0 | 1 | 2 | 3 | 4 | 5;
 
 /** Preview & local fallback calculation matching the server stars_for_percent function. */
@@ -118,6 +123,27 @@ export function getOverallTotalMarks(): number {
   return val ? parseInt(val, 10) || 0 : 0;
 }
 
+/** Spend earned career marks on an in-game hint. Returns false when the balance is insufficient. */
+export function spendOverallMarks(amount: number): { spent: boolean; newTotal: number } {
+  const cost = Math.max(0, Math.floor(amount));
+  const total = getOverallTotalMarks();
+  if (cost === 0) return { spent: true, newTotal: total };
+  if (total < cost) return { spent: false, newTotal: total };
+
+  const newTotal = total - cost;
+  safeStorageSet(TOTAL_MARKS_STORAGE_KEY, String(newTotal));
+  try {
+    const stats = JSON.parse(
+      safeStorageGet('biblearena_user_stats') ||
+        '{"xp": 0, "gamesPlayed": 0, "level": 1, "achievements": []}'
+    );
+    safeStorageSet('biblearena_user_stats', JSON.stringify({ ...stats, total_marks: newTotal }));
+  } catch {
+    // The marks balance is already saved; profile stats can be refreshed separately.
+  }
+  return { spent: true, newTotal };
+}
+
 export function getAwardedChallenges(): Set<string> {
   const raw = safeStorageGet(AWARDED_CHALLENGES_KEY);
   return new Set(raw ? JSON.parse(raw) : []);
@@ -175,7 +201,7 @@ function buildLocalLevelMap(game: string, totalLevels = DEFAULT_TOTAL_LEVELS): L
       name: getStageTitleForLevel(lvl),
       difficulty: getDifficultyForLevel(lvl),
       challenge_count: CHALLENGES_PER_LEVEL,
-      is_published: true,
+      is_published: lvl <= MAX_PUBLISHED_LEVELS,
       unlocked,
       completed: Boolean(p?.completed),
       best_stars: p?.best_stars ?? 0,
@@ -193,7 +219,7 @@ export async function getLevelMap(game: string): Promise<LevelNode[]> {
     try {
       const { data, error } = await supabase.rpc('get_level_map', { p_game: game });
       if (!error && Array.isArray(data) && data.length > 0) {
-        // Merge remote progress with local progress so levels 1..50 are always playable
+        // Merge remote progress while respecting the published level flags for every game
         return localNodes.map((localNode) => {
           const remote = (data as LevelNode[]).find((r) => r.level === localNode.level);
           if (!remote) return localNode;
@@ -204,7 +230,7 @@ export async function getLevelMap(game: string): Promise<LevelNode[]> {
             ...localNode,
             name: remote.name || localNode.name,
             difficulty: remote.difficulty || localNode.difficulty,
-            is_published: true,
+            is_published: localNode.is_published && Boolean(remote.is_published),
             unlocked: localNode.level === 1 || completed || Boolean(remote.unlocked || localNode.unlocked),
             completed,
             best_stars,
@@ -227,13 +253,29 @@ export async function startLevel(
   level: number,
   restart = false
 ): Promise<{ attemptId: string; startIndex: number }> {
+  if (!Number.isInteger(level) || level < 1 || level > MAX_PUBLISHED_LEVELS) {
+    if (Number.isInteger(level) && level > MAX_PUBLISHED_LEVELS && level <= DEFAULT_TOTAL_LEVELS) {
+      throw new Error(`Level ${level} is coming soon. Please play Levels 1–${MAX_PUBLISHED_LEVELS} for now.`);
+    }
+    throw new Error(`Choose a level between 1 and ${MAX_PUBLISHED_LEVELS}.`);
+  }
   const allProgress = loadAllLocalProgress();
   const gameProg = allProgress[game] || {};
 
   if (level > 1 && !gameProg[level - 1]?.completed) {
     // Also check if remote says unlocked when backend configured
     let remoteUnlocked = false;
-    if (isBackendConfigured && supabase) {
+    if (LOCAL_CONTENT_GAMES.has(game) && isBackendConfigured && supabase) {
+      try {
+        const { data } = await supabase.rpc('get_level_map', { p_game: game });
+        remoteUnlocked = Array.isArray(data) && data.some(
+          (node: LevelNode) => node.level === level - 1 && node.completed
+        );
+      } catch {
+        // Existing server progress may unlock a locally generated game level.
+      }
+    }
+    if (!LOCAL_CONTENT_GAMES.has(game) && isBackendConfigured && supabase) {
       try {
         const { data } = await supabase.rpc('start_level', {
           p_game: game,
@@ -265,7 +307,7 @@ export async function startLevel(
   }
 
   // Try remote start_level first if signed in
-  if (isBackendConfigured && supabase) {
+  if (game !== 'bible-crossword' && isBackendConfigured && supabase) {
     try {
       const { data, error } = await supabase.rpc('start_level', {
         p_game: game,
@@ -365,19 +407,6 @@ export async function recordChallenge(
     saveAllLocalProgress(allProgress);
   }
 
-  if (!attemptId.startsWith('local-') && isBackendConfigured && supabase) {
-    try {
-      await supabase.rpc('record_challenge', {
-        p_attempt: attemptId,
-        p_index: index,
-        p_score: marks,
-        p_hints: 0,
-        p_ms: ms ?? null,
-      });
-    } catch {
-      // Local state already persisted above
-    }
-  }
 }
 
 export async function submitChallengeAnswer(
@@ -433,52 +462,67 @@ export async function submitChallengeAnswer(
 
   const challengeKey = `${gameSlug}-l${level}-c${challengeIndex}`;
 
-  if (!attemptId.startsWith('local-') && isBackendConfigured && supabase) {
-    try {
-      const { data, error } = await supabase.rpc('submit_challenge_answer', {
-        p_attempt: attemptId,
-        p_challenge_index: challengeIndex,
-        p_answer: answer,
-        p_hints_used: 0,
-        p_duration_ms: durationMs,
-        p_question_id: questionId,
-      });
-      if (!error && data?.[0]) {
-        const row = data[0];
-        const isCorrect = Boolean(row.is_correct);
-        const { isNew, newTotal } = isCorrect
-          ? recordAwardedChallenge(challengeKey, 10)
-          : { isNew: false, newTotal: getOverallTotalMarks() };
-
-        await recordChallenge(attemptId, challengeIndex, isCorrect, isNew, durationMs);
-
-        // Calculate session marks so far
-        const currentAttempt = loadActiveAttempts()[attemptId];
-        const sessionMarks = Object.values(currentAttempt?.scores || {}).reduce(
-          (sum, s) => sum + (s.isCorrect ? 10 : 0),
-          0
-        );
-
-        return {
-          is_correct: isCorrect,
-          score: isCorrect ? 10 : 0,
-          marks_awarded: isCorrect ? 10 : 0,
-          is_new_marks: isNew,
-          session_marks: sessionMarks,
-          total_marks: newTotal,
-          correct_answer: localItem.correct_answer,
-          explanation: row.explanation || localItem.explanation,
-          reference: row.reference || localItem.reference,
-        };
-      }
-    } catch {
-      // Fallback to local evaluation below
+  if (!attemptId.startsWith('local-') && !LOCAL_CONTENT_GAMES.has(gameSlug) && isBackendConfigured && supabase) {
+    const { data, error } = await supabase.rpc('submit_challenge_answer', {
+      p_attempt: attemptId,
+      p_challenge_index: challengeIndex,
+      p_answer: answer,
+      p_hints_used: 0,
+      p_duration_ms: durationMs,
+      p_question_id: questionId,
+      p_expected_answer: localItem.correct_answer,
+    });
+    if (error) {
+      throw new Error(`Your answer could not be saved. Please try again. (${error.message})`);
     }
+    if (!data?.[0]) {
+      throw new Error('The server did not confirm your answer. Please try again.');
+    }
+
+    const row = data[0];
+    const isCorrect = Boolean(row.is_correct);
+    const { isNew, newTotal } = isCorrect
+      ? recordAwardedChallenge(challengeKey, 10)
+      : { isNew: false, newTotal: getOverallTotalMarks() };
+
+    // The answer RPC has already saved the authoritative result in Supabase.
+    // This call only updates the local UI cache.
+    await recordChallenge(attemptId, challengeIndex, isCorrect, isNew, durationMs);
+
+    const currentAttempt = loadActiveAttempts()[attemptId];
+    const sessionMarks = Object.values(currentAttempt?.scores || {}).reduce(
+      (sum, s) => sum + (s.isCorrect ? 10 : 0),
+      0
+    );
+
+    return {
+      is_correct: isCorrect,
+      score: isCorrect ? 10 : 0,
+      marks_awarded: isCorrect ? 10 : 0,
+      is_new_marks: isNew,
+      session_marks: sessionMarks,
+      total_marks: newTotal,
+      correct_answer: localItem.correct_answer,
+      explanation: row.explanation || localItem.explanation,
+      reference: row.reference || localItem.reference,
+    };
   }
 
-  const normUser = answer.trim().toLowerCase();
-  const normCorrect = localItem.correct_answer.trim().toLowerCase();
-  const isCorrect = normUser.length > 0 && normUser === normCorrect;
+  const normUserRaw = answer.trim().toLowerCase();
+  const normCorrectRaw = localItem.correct_answer.trim().toLowerCase();
+  const normUserAlphanum = normUserRaw.replace(/[^a-z0-9]/g, '');
+  const normCorrectAlphanum = normCorrectRaw.replace(/[^a-z0-9]/g, '');
+
+  const acceptedList: string[] = Array.isArray(localItem.metadata?.acceptedAlternatives)
+    ? localItem.metadata.acceptedAlternatives.map((a: string) => a.trim().toLowerCase())
+    : [];
+
+  const isCorrect =
+    normUserRaw.length > 0 &&
+    (normUserRaw === normCorrectRaw ||
+     normUserAlphanum === normCorrectAlphanum ||
+     acceptedList.includes(normUserRaw) ||
+     acceptedList.some((alt) => alt.replace(/[^a-z0-9]/g, '') === normUserAlphanum));
 
   // Anti-farming check: only add to persistent overall total if this challenge wasn't awarded before
   const { isNew, newTotal } = isCorrect
@@ -556,49 +600,55 @@ export async function finishLevel(attemptId: string): Promise<LevelResult> {
   };
   saveAllLocalProgress(allProgress);
 
-  // Update user XP & total marks in localStorage for HomePage & ProfilePage
-  try {
-    const stats = JSON.parse(
-      localStorage.getItem('biblearena_user_stats') ||
-        '{"xp": 0, "gamesPlayed": 0, "level": 1, "achievements": []}'
-    );
-    const newXp = (stats.xp || 0) + sessionMarks;
-    const newGamesPlayed = (stats.gamesPlayed || 0) + 1;
-    localStorage.setItem(
-      'biblearena_user_stats',
-      JSON.stringify({
-        ...stats,
-        xp: newXp,
-        total_marks: getOverallTotalMarks(),
-        gamesPlayed: newGamesPlayed,
-        level: Math.floor(newXp / 500) + 1,
-      })
-    );
-  } catch {
-    // ignore
+  // A server-backed attempt must be completed by Supabase before local
+  // progress is marked complete. Never report a false local-only success.
+  let remoteRes: any = null;
+  if (!attemptId.startsWith('local-') && isBackendConfigured && supabase) {
+    const { data, error } = await supabase.rpc('finish_level', { p_attempt: attemptId });
+    if (error) {
+      throw new Error(`Your level result could not be saved. Please try again. (${error.message})`);
+    }
+    if (!data?.[0]) {
+      throw new Error('The server did not confirm level completion. Please try again.');
+    }
+    remoteRes = data[0];
   }
 
-  // Try remote finish_level if authenticated
-  if (!attemptId.startsWith('local-') && isBackendConfigured && supabase) {
+  // Local-only/offline sessions keep a local XP display. Registered players
+  // receive authoritative XP from finish_level in Supabase.
+  if (attemptId.startsWith('local-')) {
     try {
-      const { data, error } = await supabase.rpc('finish_level', { p_attempt: attemptId });
-      if (!error && data?.[0]) {
-        const remoteRes = data[0] as any;
-        if (attempt) {
-          syncLocalProgressAfterFinish(attempt.gameSlug, attempt.level, {
-            ...remoteRes,
-            session_marks: sessionMarks,
-            new_marks_awarded: newMarksAwarded,
-            total_accumulated_marks: getOverallTotalMarks(),
-            correct_count: correctCount,
-            incorrect_count: incorrectCount,
-            personal_best_marks: personalBestMarks,
-          });
-        }
-      }
+      const stats = JSON.parse(
+        localStorage.getItem('biblearena_user_stats') ||
+          '{"xp": 0, "gamesPlayed": 0, "level": 1, "achievements": []}'
+      );
+      const newXp = (stats.xp || 0) + sessionMarks;
+      const newGamesPlayed = (stats.gamesPlayed || 0) + 1;
+      localStorage.setItem(
+        'biblearena_user_stats',
+        JSON.stringify({
+          ...stats,
+          xp: newXp,
+          total_marks: getOverallTotalMarks(),
+          gamesPlayed: newGamesPlayed,
+          level: Math.floor(newXp / 500) + 1,
+        })
+      );
     } catch {
-      // Fallback already recorded above
+      // ignore local cache failures
     }
+  }
+
+  if (remoteRes && attempt) {
+    syncLocalProgressAfterFinish(attempt.gameSlug, attempt.level, {
+      ...remoteRes,
+      session_marks: sessionMarks,
+      new_marks_awarded: newMarksAwarded,
+      total_accumulated_marks: getOverallTotalMarks(),
+      correct_count: correctCount,
+      incorrect_count: incorrectCount,
+      personal_best_marks: personalBestMarks,
+    });
   }
 
   const completedLevelsCount = Object.values(allProgress[gameSlug]).filter(
@@ -647,14 +697,20 @@ function syncLocalProgressAfterFinish(
 
 export async function getLevelChallenges(
   gameSlug: string,
-  level: number
+  level: number,
+  variationSeed = 0
 ): Promise<ChallengeItem[]> {
+  // Bible Chain is generated per attempt so players never receive a fixed replay set.
+  if (LOCAL_CONTENT_GAMES.has(gameSlug)) {
+    return buildLocalChallengesForLevel(gameSlug, level, variationSeed);
+  }
+
   if (isBackendConfigured && supabase) {
     try {
       const { data, error } = await supabase
         .from('game_content_public')
         .select(
-          'id, game_slug, level, challenge_index, question_text, options, explanation, reference, metadata'
+          'id, question_key, game_slug, level, challenge_index, question_text, options, correct_answer, explanation, reference, metadata'
         )
         .eq('game_slug', gameSlug)
         .eq('level', level)
@@ -663,16 +719,16 @@ export async function getLevelChallenges(
       if (!error && Array.isArray(data) && data.length === CHALLENGES_PER_LEVEL) {
         const localBackup = buildLocalChallengesForLevel(gameSlug, level);
         return data.map((row: any, idx: number) => ({
-          id: row.id || localBackup[idx].id,
+          id: row.question_key || localBackup[idx].id,
           game_slug: row.game_slug || gameSlug,
           level: row.level || level,
           challenge_index: row.challenge_index || idx + 1,
           question_text: row.question_text || localBackup[idx].question_text,
           options: Array.isArray(row.options) && row.options.length > 0 ? row.options : localBackup[idx].options,
-          correct_answer: localBackup[idx].correct_answer,
+          correct_answer: row.correct_answer || localBackup[idx].correct_answer,
           explanation: row.explanation || localBackup[idx].explanation,
           reference: row.reference || localBackup[idx].reference,
-          metadata: row.metadata || localBackup[idx].metadata,
+          metadata: { ...localBackup[idx].metadata, ...(row.metadata || {}) },
         }));
       }
     } catch {

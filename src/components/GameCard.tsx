@@ -5,12 +5,13 @@ import { Star, Play, Sparkles } from 'lucide-react';
 interface GameCardProps {
   game: GameInfo;
   onPlay: (game: GameInfo) => void;
-  layout?: 'poster' | 'horizontal';
+  layout?: 'poster' | 'horizontal' | 'grid';
 }
 
 export const GameCard: React.FC<GameCardProps> = ({ game, onPlay, layout = 'poster' }) => {
   const [imgError, setImgError] = useState(false);
-  const imagePath = `/assets/games/${game.imageFile}`;
+  const optimizedImageFile = game.imageFile.replace(/\.(png|jpe?g)$/i, '.webp');
+  const imagePath = `${import.meta.env.BASE_URL}assets/games/${optimizedImageFile}`;
 
   if (layout === 'horizontal') {
     return (
@@ -49,13 +50,13 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onPlay, layout = 'post
   return (
     <div
       onClick={() => onPlay(game)}
-      className="group relative flex flex-col justify-between w-[280px] sm:w-[300px] h-[380px] sm:h-[400px] rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer shrink-0 border border-[#171B24]/10 bg-gradient-to-b from-[#171B24] to-[#0A0D14]"
+      className={`group relative flex flex-col justify-between ${layout === 'grid' ? 'w-full min-w-0' : 'w-[280px] sm:w-[300px] shrink-0'} h-[380px] sm:h-[400px] rounded-3xl overflow-hidden shadow-sm hover:shadow-xl transition-all duration-300 cursor-pointer border border-[#171B24]/10 bg-gradient-to-b from-[#171B24] to-[#0A0D14]`}
     >
       {/* Background illustration image or gradient fallback */}
       <div className={`absolute inset-0 bg-gradient-to-br ${game.colorScheme.gradient} opacity-90 group-hover:scale-105 transition-transform duration-500`} />
       
       {!imgError && (
-        <div className="absolute inset-0 opacity-50 mix-blend-overlay">
+        <div className="absolute inset-0 opacity-25 mix-blend-overlay">
           <img
             src={imagePath}
             alt={game.title}
@@ -67,7 +68,7 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onPlay, layout = 'post
       )}
 
       {/* Vignette lighting overlay */}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/30 pointer-events-none" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/35 pointer-events-none" />
 
       {/* Top badges */}
       <div className="relative z-10 p-5 flex items-center justify-between">
@@ -101,14 +102,14 @@ export const GameCard: React.FC<GameCardProps> = ({ game, onPlay, layout = 'post
             <Sparkles className="w-10 h-10 text-white/90" />
           )}
         </div>
-        <h3 className="font-serif font-bold text-2xl text-white mb-1 drop-shadow-md">{game.title}</h3>
-        <p className="text-xs text-white/80 line-clamp-2 max-w-[220px]">{game.subtitle}</p>
+        <h3 className="font-serif font-extrabold text-2xl text-white mb-1" style={{ textShadow: "0 2px 3px rgba(0,0,0,1), 0 3px 10px rgba(0,0,0,0.95), 0 0 18px rgba(0,0,0,0.85)" }}>{game.title}</h3>
+        <p className="text-[13px] leading-snug text-white font-bold line-clamp-2 max-w-[220px]" style={{ textShadow: "0 2px 3px rgba(0,0,0,1), 0 3px 8px rgba(0,0,0,1), 0 0 14px rgba(0,0,0,0.95)" }}>{game.subtitle}</p>
       </div>
 
       {/* Footer bar */}
       <div className="relative z-10 p-5 bg-black/50 backdrop-blur-md border-t border-white/10 flex items-center justify-between">
         <div className="flex flex-col">
-          <span className="text-[10px] text-white/60 uppercase font-medium">Progress</span>
+          <span className="text-[10px] text-white/90 uppercase font-semibold">Progress</span>
           <span className="text-xs font-bold text-white font-mono">Level {game.playerLevel}/{game.levelsCount}</span>
         </div>
         <button className="px-4 py-2.5 rounded-xl bg-[#D66B3D] text-white text-xs font-bold flex items-center gap-1.5 shadow-md group-hover:bg-white group-hover:text-[#171B24] transition-colors">

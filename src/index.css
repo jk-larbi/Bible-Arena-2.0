@@ -12,19 +12,39 @@
   }
 
   html {
-    height: 100dvh;
-    overflow-x: hidden;
+    min-height: 100%;
+    height: auto;
+    overflow-x: clip;
+    scroll-behavior: smooth;
+    scroll-padding-top: calc(4.5rem + env(safe-area-inset-top));
+    -webkit-text-size-adjust: 100%;
   }
 
   body {
     background-color: var(--color-parchment);
     color: var(--color-midnight);
     font-family: 'Inter', sans-serif;
-    min-height: 100dvh;
-    overflow-x: hidden;
+    min-height: 100%;
+    min-height: 100svh;
+    overflow-x: clip;
+    overflow-y: auto;
+    scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch;
     -webkit-tap-highlight-color: transparent;
-    padding-bottom: env(safe-area-inset-bottom);
-    padding-top: env(safe-area-inset-top);
+    padding: 0;
+    overscroll-behavior-y: auto;
+  }
+
+  #root {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  main {
+    min-width: 0;
+    min-height: 0;
+    flex: 1 0 auto;
   }
 
   h1, h2, h3, h4, .font-serif {
@@ -36,6 +56,22 @@
     font-size: 16px !important;
   }
 }
+
+/* Smooth, touch-friendly horizontal rails on phones and desktops. */
+.smooth-horizontal-scroll {
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-behavior: smooth;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  touch-action: pan-x pan-y;
+}
+.smooth-horizontal-scroll::-webkit-scrollbar { display: none; }
+.smooth-horizontal-scroll > * { scroll-snap-align: start; }
 
 /* Custom smooth scrollbar */
 ::-webkit-scrollbar {
@@ -62,5 +98,178 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Accessible interaction and motion foundations shared by all 19 games. */
+@layer base {
+  :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
+    outline: 3px solid var(--color-blue);
+    outline-offset: 3px;
+  }
+
+  :where(button, [role="button"]) {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  :where(img, picture, video, canvas, svg) {
+    max-width: 100%;
+  }
+
+  img {
+    height: auto;
+  }
+
+  ::selection {
+    color: #fff;
+    background: var(--color-blue);
+  }
+}
+
+/* Reusable surface and feedback primitives; opt-in to avoid changing existing layouts. */
+.ba-surface {
+  background: var(--color-parchment-light);
+  border: 1px solid rgba(23, 27, 36, 0.10);
+  border-radius: 1.25rem;
+  box-shadow: 0 8px 24px rgba(23, 27, 36, 0.06);
+}
+
+.ba-interactive {
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ba-interactive:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(23, 27, 36, 0.10);
+  }
+}
+
+.ba-answer-correct {
+  border-color: #27845a !important;
+  background: #eaf6ef !important;
+  color: #155b3b !important;
+}
+
+.ba-answer-incorrect {
+  border-color: #b54747 !important;
+  background: #fff0ef !important;
+  color: #842d2d !important;
+}
+
+.ba-focus-ring:focus-visible {
+  outline: 3px solid var(--color-blue);
+  outline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ba-interactive {
+    transition: none;
+  }
+}
+
+
+
+/* Mobile-first scrolling: keep the document as the primary vertical scroll area. */
+@media (max-width: 767px) {
+  html, body {
+    overscroll-behavior-x: none;
+  }
+
+  body {
+    min-height: 100svh;
+  }
+
+  #root {
+    min-height: 100svh;
+  }
+
+  /* Keep the document as the vertical scroll owner on touch devices.
+     Nested panels opt into their own scrolling only when their content requires it. */
+  body, #root, main {
+    overscroll-behavior-y: auto;
+  }
+
+  .smooth-horizontal-scroll {
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 1rem;
+  }
+
+  .smooth-horizontal-scroll > * {
+    scroll-snap-align: start;
+    scroll-snap-stop: normal;
+  }
+
+  .mobile-scroll-panel {
+    max-height: min(82svh, 720px);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+
+  /* Prevent fixed mobile navigation from covering the last row of page content. */
+  .mobile-page-end {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
+  :where(button, a, [role="button"]) {
+    touch-action: manipulation;
+  }
+}
+
+@supports (height: 100dvh) {
+  #root {
+    min-height: 100dvh;
+  }
+}
+
+
+/* Keep the document anchored horizontally on narrow screens. Horizontal movement
+   remains limited to explicitly designated rails such as game/category carousels. */
+@media (max-width: 767px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  #root,
+  #root > *,
+  main,
+  main > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #root {
+    overflow-x: clip;
+  }
+
+  /* Avoid mandatory snap pulling the page/gesture sideways on mobile. */
+  .smooth-horizontal-scroll {
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+  }
+}
+
+
+/* Keep touch scrolling predictable on phones; avoid animated document scrolling. */
+@media (max-width: 767px) {
+  html, body {
+    scroll-behavior: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #root {
+    width: 100%;
+    min-height: 100svh;
+    overflow-x: clip;
   }
 }

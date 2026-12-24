@@ -15,6 +15,7 @@ export type NotificationItem = {
 export type NotificationPreferences = {
   user_id?: string;
   browser_push_enabled: boolean;
+  daily_verse_enabled: boolean;
   challenges_enabled: boolean;
   live_games_enabled: boolean;
   achievements_enabled: boolean;
@@ -23,6 +24,7 @@ export type NotificationPreferences = {
 
 export const DEFAULT_PREFERENCES: NotificationPreferences = {
   browser_push_enabled: true,
+  daily_verse_enabled: true,
   challenges_enabled: true,
   live_games_enabled: true,
   achievements_enabled: true,
@@ -247,6 +249,43 @@ export async function notifyChallengeResponse(
 }
 
 /**
+ * Helper to notify challenge completion and outcome
+ */
+export async function notifyChallengeCompleted(
+  recipientId: string,
+  senderId: string,
+  senderName: string,
+  challengeId: string,
+  resultOutcome: 'won' | 'lost' | 'draw',
+  score: number,
+  rewardXp: number,
+  challengeTitle = 'Scripture Challenge'
+) {
+  if (recipientId === senderId) return;
+  const title = resultOutcome === 'won' ? 'Challenge Victory! 🏆' : resultOutcome === 'lost' ? 'Challenge Concluded ⚔️' : 'Challenge Draw! 🤝';
+  const message = resultOutcome === 'won'
+    ? `You won the ${challengeTitle} against ${senderName} (${score} pts) and earned +${rewardXp} XP!`
+    : resultOutcome === 'lost'
+    ? `${senderName} finished ${challengeTitle} with ${score} pts. Head to the arena for a rematch!`
+    : `You and ${senderName} tied in ${challengeTitle} with ${score} pts!`;
+
+  try {
+    await supabase
+      .from('notifications')
+      .insert({
+        user_id: recipientId,
+        sender_id: senderId,
+        title,
+        message,
+        type: 'challenge_response',
+        reference_id: challengeId
+      });
+  } catch (err) {
+    console.error('Error sending challenge completion notification:', err);
+  }
+}
+
+/**
  * Helper to notify live game invitation
  */
 export async function notifyLiveGameInvite(
@@ -354,6 +393,7 @@ export async function getNotificationPreferences(userId: string): Promise<Notifi
     return {
       user_id: data.user_id,
       browser_push_enabled: data.browser_push_enabled ?? true,
+      daily_verse_enabled: data.daily_verse_enabled ?? true,
       challenges_enabled: data.challenges_enabled ?? true,
       live_games_enabled: data.live_games_enabled ?? true,
       achievements_enabled: data.achievements_enabled ?? true,
@@ -371,18 +411,19 @@ export async function updateNotificationPreferences(
   userId: string,
   prefs: NotificationPreferences
 ): Promise<void> {
-  localStorage.setItem(`notif_prefs_${userId}`, JSON.stringify(prefs));
-  try {
-    await supabase.from('notification_preferences').upsert({
-      user_id: userId,
-      browser_push_enabled: prefs.browser_push_enabled,
-      challenges_enabled: prefs.challenges_enabled,
-      live_games_enabled: prefs.live_games_enabled,
-      achievements_enabled: prefs.achievements_enabled,
-      sound_enabled: prefs.sound_enabled,
-      updated_at: new Date().toISOString()
-    });
-  } catch (err) {
-    console.error('Error saving notification preferences:', err);
+  const { error } = await supabase.from('notification_preferences').upsert({
+    user_id: userId,
+    browser_push_enabled: prefs.browser_push_enabled,
+    daily_verse_enabled: prefs.daily_verse_enabled,
+    challenges_enabled: prefs.challenges_enabled,
+    live_games_enabled: prefs.live_games_enabled,
+    achievements_enabled: prefs.achievements_enabled,
+    sound_enabled: prefs.sound_enabled,
+    updated_at: new Date().toISOString()
+  });
+  if (error) {
+    console.error('Error saving notification preferences:', error);
+    throw error;
   }
+  localStorage.setItem(`notif_prefs_${userId}`, JSON.stringify(prefs));
 }

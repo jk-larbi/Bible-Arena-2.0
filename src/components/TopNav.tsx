@@ -1,11 +1,13 @@
-import React from 'react';
-import { Search, Bell, Trophy, Gamepad2, Users, Flame } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Search, Bell, Trophy, Gamepad2, Users, Flame, Volume2, VolumeX, SlidersHorizontal } from 'lucide-react';
+import { getBibleArenaVolume, installBibleArenaAudioUnlock, playBibleArenaSound, setBibleArenaVolume } from '../lib/gameAudio';
 
 interface TopNavProps {
   currentTab: string;
   onSelectTab: (tab: string) => void;
   onOpenSearch: () => void;
   onOpenAuth: () => void;
+  onLogout: () => void;
   user: any;
   unreadCount?: number;
   isNotifOpen?: boolean;
@@ -17,11 +19,42 @@ export const TopNav: React.FC<TopNavProps> = ({
   onSelectTab,
   onOpenSearch,
   onOpenAuth,
+  onLogout,
   user,
   unreadCount = 0,
   isNotifOpen = false,
   onToggleNotif
 }) => {
+  const [logoFailed, setLogoFailed] = useState(false);
+  const [volume, setVolume] = useState(() => getBibleArenaVolume());
+  const [showVolumeControl, setShowVolumeControl] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try { return localStorage.getItem('biblearena-game-sound') !== 'off'; } catch { return true; }
+  });
+
+  useEffect(() => {
+    const syncSoundPreference = () => {
+      try { setSoundEnabled(localStorage.getItem('biblearena-game-sound') !== 'off'); } catch { /* storage may be unavailable */ }
+    };
+    window.addEventListener('biblearena:sound-change', syncSoundPreference);
+    window.addEventListener('storage', syncSoundPreference);
+    return () => {
+      window.removeEventListener('biblearena:sound-change', syncSoundPreference);
+      window.removeEventListener('storage', syncSoundPreference);
+    };
+  }, []);
+
+  useEffect(() => installBibleArenaAudioUnlock(), []);
+
+  const toggleSound = () => {
+    const next = !soundEnabled;
+    setSoundEnabled(next);
+    try { localStorage.setItem('biblearena-game-sound', next ? 'on' : 'off'); } catch { /* session preference still applies */ }
+    window.dispatchEvent(new Event('biblearena:sound-change'));
+    if (next) playBibleArenaSound('enabled', true, true);
+  };
+
+
   const isGuest = user?.is_anonymous === true;
 
   const navTabs = [
@@ -32,7 +65,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-40 backdrop-blur-md bg-[#F3EBDD]/90 border-b border-[#171B24]/10 transition-all">
+    <header className="relative md:sticky md:top-0 z-40 bg-[#F3EBDD] md:bg-[#F3EBDD]/90 md:backdrop-blur-md border-b border-[#171B24]/10">
       <div className="max-w-7xl mx-auto px-4 md:px-6 h-14 md:h-16 flex items-center justify-between gap-4">
         
         {/* Logo Left */}
@@ -46,7 +79,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           aria-label="BibleArena home"
         >
           <img 
-            src="/assets/bible-arena-logo.png" 
+            src={`${import.meta.env.BASE_URL}assets/bible-arena-logo.webp`} 
             alt="" 
             className="h-6 w-6 shrink-0 object-contain rounded group-hover:scale-105 transition-transform" 
           />
@@ -80,7 +113,62 @@ export const TopNav: React.FC<TopNavProps> = ({
         </nav>
 
         {/* Right Section */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-3">
+          {/* Shared sound preference for game audio */}
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={soundEnabled ? 'Mute all BibleArena sounds' : 'Enable all BibleArena sounds'}
+            aria-pressed={soundEnabled}
+            title={soundEnabled ? 'Mute all sounds' : 'Enable all sounds'}
+            className="hidden md:flex w-10 h-10 min-h-[44px] min-w-[44px] rounded-full bg-[#171B24]/5 hover:bg-[#171B24]/10 text-[#171B24] items-center justify-center transition-colors cursor-pointer"
+          >
+            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+
+          {/* Master volume control for background music and game effects */}
+          <div className="relative hidden md:block">
+            <button
+              type="button"
+              onClick={() => setShowVolumeControl((open) => !open)}
+              aria-label="Adjust music and sound volume"
+              aria-expanded={showVolumeControl}
+              title="Volume settings"
+              className="w-10 h-10 min-h-[44px] min-w-[44px] rounded-full bg-[#171B24]/5 hover:bg-[#171B24]/10 text-[#171B24] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+            </button>
+            {showVolumeControl && (
+              <div className="absolute right-0 top-12 z-50 w-64 rounded-2xl border border-[#171B24]/15 bg-[#F3EBDD] p-4 shadow-xl">
+                <div className="mb-3 flex items-center justify-between">
+                  <span className="text-sm font-bold text-[#171B24]">Music & effects</span>
+                  <span className="text-xs font-semibold tabular-nums text-[#171B24]/65">{Math.round(volume * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={volume}
+                  aria-label="Master volume"
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    setVolume(next);
+                    setBibleArenaVolume(next);
+                  }}
+                  className="w-full cursor-pointer accent-[#3156C9]"
+                />
+                <div className="mt-1 flex justify-between text-[10px] text-[#171B24]/55">
+                  <span>Silent</span>
+                  <span>Maximum</span>
+                </div>
+                <p className="mt-3 text-[11px] leading-relaxed text-[#171B24]/65">
+                  This adjusts the background instrumental and all game sounds together.
+                </p>
+              </div>
+            )}
+          </div>
+
           {/* Search Button */}
           <button
             onClick={onOpenSearch}
@@ -125,10 +213,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               </div>
 
               <button
-                onClick={async () => {
-                  const { logoutPlayer } = await import('../lib/auth');
-                  await logoutPlayer();
-                }}
+                onClick={onLogout}
                 className="px-3 py-1.5 rounded-full bg-[#171B24]/10 text-[#171B24] font-semibold text-xs hover:bg-red-600 hover:text-white transition-colors cursor-pointer min-h-[44px] flex items-center justify-center"
                 title="Log out"
               >

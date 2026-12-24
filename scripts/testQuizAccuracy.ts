@@ -28,7 +28,7 @@ const CANONICAL_BOOKS = [
 
 interface TestResult {
   name: string;
-  scope: string; // e.g. "Full Bank (9,500 questions)" vs "Deep Audit (1,900 questions)"
+  scope: string; // e.g. "Full Bank (4,750 questions)" vs "Deep Audit (950 questions)"
   passed: boolean;
   details: string;
 }
@@ -37,7 +37,6 @@ const MULTIPLE_CHOICE_GAMES = [
   'scripture-challenge',
   'bible-character-quest',
   'who-said-it',
-  'complete-the-scripture',
   'find-the-bible-book',
   'bible-riddles',
   'bible-geography-quest',
@@ -53,7 +52,7 @@ async function runQuizAccuracyTests() {
   const results: TestResult[] = [];
 
   // ===================================================================
-  // 1. FULL QUESTION BANK (9,500 CHALLENGES): Unique IDs across all 19 games x 50 levels
+  // 1. FULL QUESTION BANK (4,750 CHALLENGES): Unique IDs across all 19 games x 50 levels
   // ===================================================================
   {
     const seenIds = new Set<string>();
@@ -73,17 +72,17 @@ async function runQuizAccuracyTests() {
       }
     }
 
-    const passed = duplicateCount === 0 && totalChallenges === 9500;
+    const passed = duplicateCount === 0 && totalChallenges === 4750;
     results.push({
       name: '1. Unique Question IDs across entire platform',
-      scope: 'Full Bank: 9,500 questions (19 games x 50 levels x 10 challenges)',
+      scope: 'Full Bank: 4,750 questions (19 games x 50 levels x 5 challenges)',
       passed,
       details: `Checked all ${totalChallenges} challenges across all 19 games and 50 levels. Found ${duplicateCount} duplicates.`,
     });
   }
 
   // ===================================================================
-  // 2. FULL QUESTION BANK (9,500 CHALLENGES): Complete payload integrity
+  // 2. FULL QUESTION BANK (4,750 CHALLENGES): Complete payload integrity
   // ===================================================================
   {
     let totalChecked = 0;
@@ -92,7 +91,7 @@ async function runQuizAccuracyTests() {
     for (const slug of ALL_19_GAME_SLUGS) {
       for (let lvl = 1; lvl <= 50; lvl++) {
         const items = buildLocalChallengesForLevel(slug, lvl);
-        if (items.length !== 10) {
+        if (items.length !== 5) {
           payloadErrors++;
         }
         for (const it of items) {
@@ -104,17 +103,17 @@ async function runQuizAccuracyTests() {
       }
     }
 
-    const passed = payloadErrors === 0 && totalChecked === 9500;
+    const passed = payloadErrors === 0 && totalChecked === 4750;
     results.push({
       name: '2. Complete challenge payload integrity',
-      scope: 'Full Bank: 9,500 questions (19 games x 50 levels x 10 challenges)',
+      scope: 'Full Bank: 4,750 questions (19 games x 50 levels x 5 challenges)',
       passed,
       details: `Verified all ${totalChecked} challenges have non-empty question_text, correct_answer, explanation, and reference. Failures: ${payloadErrors}.`,
     });
   }
 
   // ===================================================================
-  // 3. DEEP AUDIT (1,900 CHALLENGES): Exactly 4 distinct options per MC question
+  // 3. DEEP AUDIT (950 CHALLENGES): Exactly 4 distinct options per MC question
   // ===================================================================
   {
     let mcTotal = 0;
@@ -124,6 +123,7 @@ async function runQuizAccuracyTests() {
       for (let lvl = 1; lvl <= 10; lvl++) {
         const items = buildLocalChallengesForLevel(slug, lvl);
         for (const item of items) {
+          if (item.metadata?.is_typed) continue;
           mcTotal++;
           if (item.options.length !== 4) {
             distinctFailures++;
@@ -138,14 +138,14 @@ async function runQuizAccuracyTests() {
 
     results.push({
       name: '3. Exactly 4 distinct options per MC challenge',
-      scope: 'Deep Audit Sample: 900 MC challenges (9 MC games x 10 levels)',
+      scope: 'Deep Audit Sample: 400 MC challenges (8 MC games x 10 levels)',
       passed: distinctFailures === 0,
       details: `Checked ${mcTotal} multiple-choice challenges across 10 levels. Duplicate/invalid options: ${distinctFailures}.`,
     });
   }
 
   // ===================================================================
-  // 4. DEEP AUDIT (1,900 CHALLENGES): Correct answer presence in options
+  // 4. DEEP AUDIT (950 CHALLENGES): Correct answer presence in options
   // ===================================================================
   {
     let mcTotal = 0;
@@ -155,6 +155,7 @@ async function runQuizAccuracyTests() {
       for (let lvl = 1; lvl <= 10; lvl++) {
         const items = buildLocalChallengesForLevel(slug, lvl);
         for (const item of items) {
+          if (item.metadata?.is_typed) continue;
           mcTotal++;
           const hasCorrect = item.options.some(
             (o) => o.trim().toLowerCase() === item.correct_answer.trim().toLowerCase()
@@ -168,7 +169,7 @@ async function runQuizAccuracyTests() {
 
     results.push({
       name: '4. Correct answer guaranteed present in options',
-      scope: 'Deep Audit Sample: 900 MC challenges (9 MC games x 10 levels)',
+      scope: 'Deep Audit Sample: 400 MC challenges (9 MC games x 10 levels)',
       passed: missingCorrectFailures === 0,
       details: `Checked ${mcTotal} MC challenges. Correct answer present: ${mcTotal - missingCorrectFailures}/${mcTotal}. Missing: ${missingCorrectFailures}.`,
     });
@@ -185,6 +186,7 @@ async function runQuizAccuracyTests() {
       for (let lvl = 1; lvl <= 30; lvl++) {
         const items = buildLocalChallengesForLevel(slug, lvl);
         for (const item of items) {
+          if (item.metadata?.is_typed) continue;
           totalQuestionsSampled++;
           const idx = item.options.findIndex(
             (o) => o.trim().toLowerCase() === item.correct_answer.trim().toLowerCase()
@@ -207,7 +209,7 @@ async function runQuizAccuracyTests() {
 
     results.push({
       name: '5. Uniform Mulberry32 option position distribution (~25% balance)',
-      scope: 'Shuffling Audit: 2,700 MC instances (9 MC games x 30 levels)',
+      scope: 'Shuffling Audit: 1,200 MC instances (8 MC games x 30 levels)',
       passed,
       details: `Sampled ${totalQuestionsSampled} questions: [${formatted}]. No position exceeds 40%.`,
     });
@@ -289,10 +291,10 @@ async function runQuizAccuracyTests() {
     let substantiveFailures = 0;
     const failureLog: string[] = [];
 
-    // Check sample across levels 1..10 (1,900 questions)
+    // Check every currently published level across all 19 games (2,850 questions).
     let checkedCount = 0;
     for (const slug of ALL_19_GAME_SLUGS) {
-      for (let lvl = 1; lvl <= 10; lvl++) {
+      for (let lvl = 1; lvl <= 30; lvl++) {
         const items = buildLocalChallengesForLevel(slug, lvl);
         for (const item of items) {
           checkedCount++;
@@ -382,9 +384,9 @@ async function runQuizAccuracyTests() {
     const passed = substantiveFailures === 0;
     results.push({
       name: '8. Substantive Scripture accuracy (biblical context & passage relevance)',
-      scope: 'Deep Audit Sample: 1,900 challenges across Levels 1–10',
+      scope: 'Published bank: 2,850 challenges across Levels 1–30',
       passed,
-      details: `Substantively verified narrative-to-passage alignment across ${checkedCount} challenges. Mismatches: ${substantiveFailures}.${
+      details: `Ran targeted narrative-to-passage checks across ${checkedCount} published challenges. Mismatches: ${substantiveFailures}.${
         failureLog.length ? ' Log: ' + failureLog.slice(0, 3).join('; ') : ' All historical, narrative, and quotation references align with cited biblical chapters.'
       }`,
     });
@@ -439,6 +441,292 @@ async function runQuizAccuracyTests() {
   }
 
   // ===================================================================
+    // ===================================================================
+  // 11. BIBLE CHAIN: 250 curated challenges across 50 levels & 10 stages
+  // ===================================================================
+  {
+    let checked = 0;
+    let failures = 0;
+    const challengeIds = new Set<string>();
+    const failureLog: string[] = [];
+
+    for (let level = 1; level <= 50; level++) {
+      const items = buildLocalChallengesForLevel('bible-chain-challenge', level);
+      if (items.length !== 5) {
+        failures++;
+        failureLog.push(`L${level}: expected five challenges, received ${items.length}`);
+      }
+      for (const item of items) {
+        checked++;
+        if (challengeIds.has(item.id)) {
+          failures++;
+          failureLog.push(`${item.id}: duplicate challenge ID`);
+        }
+        challengeIds.add(item.id);
+
+        if (!item.question_text || !item.correct_answer || !item.explanation || !item.reference) {
+          failures++;
+          failureLog.push(`${item.id}: missing required textual field`);
+        }
+
+        const isTyped = Boolean(item.metadata?.is_typed);
+        if (!isTyped) {
+          if (!Array.isArray(item.options) || item.options.length !== 4) {
+            failures++;
+            failureLog.push(`${item.id}: MC question does not have exactly 4 options`);
+          } else if (new Set(item.options).size !== 4) {
+            failures++;
+            failureLog.push(`${item.id}: MC question options are not all distinct`);
+          } else if (!item.options.includes(item.correct_answer)) {
+            failures++;
+            failureLog.push(`${item.id}: correct_answer "${item.correct_answer}" not present in options`);
+          }
+        }
+      }
+    }
+    results.push({
+      name: '11. Bible Chain integrity and uniqueness',
+      scope: 'Full game: 250 challenges (50 levels x 5, 10 stages)',
+      passed: checked === 250 && failures === 0,
+      details: `Checked ${checked} challenges across 50 levels. Invalid payloads, duplicate IDs, or missing answers: ${failures}. ${failureLog.slice(0, 4).join('; ')}`,
+    });
+  }
+
+  // ===================================================================
+  // 12. BIBLE CROSSWORD: 150 distinct ten-entry clue sets with references
+  // ===================================================================
+  {
+    let checked = 0;
+    let failures = 0;
+    const puzzleSets = new Set<string>();
+    const failureLog: string[] = [];
+    for (let level = 1; level <= 30; level++) {
+      const items = buildLocalChallengesForLevel('bible-crossword', level);
+      if (items.length !== 5) {
+        failures++;
+        failureLog.push(`L${level}: expected five crossword puzzles, received ${items.length}`);
+      }
+      for (const item of items) {
+        checked++;
+        const entries = item.metadata?.entries || [];
+        const answers = entries.map((entry: any) => String(entry.answer || '').toUpperCase());
+        const referencesValid = entries.every((entry: any) => Boolean(entry.clue?.trim()) && Boolean(entry.reference?.trim()));
+        const key = [...answers].sort().join('|');
+        const valid = entries.length === 10 &&
+          new Set(answers).size === 10 &&
+          answers.every((answer: string) => /^[A-Z]+$/.test(answer)) &&
+          referencesValid &&
+          item.correct_answer === answers.join('|') &&
+          item.reference.split(';').length >= 1;
+        if (!valid) {
+          failures++;
+          failureLog.push(`${item.id}: entries=${entries.length}, uniqueAnswers=${new Set(answers).size}, refsValid=${referencesValid}`);
+        }
+        if (puzzleSets.has(key)) {
+          failures++;
+          failureLog.push(`${item.id}: repeated crossword clue set`);
+        }
+        puzzleSets.add(key);
+      }
+    }
+    results.push({
+      name: '12. Bible Crossword clue-bank integrity and puzzle uniqueness',
+      scope: 'Playable bank: 150 puzzles (30 levels x 5), 10 entries each',
+      passed: checked === 150 && puzzleSets.size === 150 && failures === 0,
+      details: `Checked ${checked} puzzles and ${checked * 10} clue entries. Repeated sets, missing clues/references, malformed answers or incorrect answer ordering: ${failures}. ${failureLog.slice(0, 4).join('; ')}`,
+    });
+  }
+
+
+  // ===================================================================
+  // 13. WHO SAID IT: 250 questions across all seven challenge formats
+  // ===================================================================
+  {
+    const modeCounts = new Map<number, number>();
+    let checked = 0;
+    let failures = 0;
+    const failureLog: string[] = [];
+    const prompts = new Set<string>();
+    for (let level = 1; level <= 50; level++) {
+      const items = buildLocalChallengesForLevel('who-said-it', level);
+      if (items.length !== 5) {
+        failures++;
+        failureLog.push(`L${level}: expected five questions, received ${items.length}`);
+      }
+      for (const item of items) {
+        checked++;
+        const modeIndex = Number(item.metadata?.modeIndex);
+        modeCounts.set(modeIndex, (modeCounts.get(modeIndex) || 0) + 1);
+        const options = item.options.map((option) => option.trim().toLowerCase());
+        const valid = Number.isInteger(modeIndex) && modeIndex >= 0 && modeIndex <= 6 &&
+          item.options.length === 4 && new Set(options).size === 4 &&
+          options.includes(item.correct_answer.trim().toLowerCase()) &&
+          Boolean(item.question_text.trim()) && Boolean(item.reference.trim()) &&
+          Boolean(item.explanation.trim()) && Boolean(item.metadata?.mode);
+        if (!valid) {
+          failures++;
+          failureLog.push(`${item.id}: invalid mode/options/answer/reference payload`);
+        }
+        const promptKey = item.question_text.trim().toLowerCase();
+        if (prompts.has(promptKey)) {
+          failures++;
+          failureLog.push(`${item.id}: repeated question wording`);
+        }
+        prompts.add(promptKey);
+      }
+    }
+    const allSevenModes = [0, 1, 2, 3, 4, 5, 6].every((mode) => modeCounts.has(mode));
+    const balanced = [0, 1, 2, 3, 4, 5, 6].every((mode) => {
+      const count = modeCounts.get(mode) || 0;
+      return count >= 35 && count <= 36;
+    });
+    if (!allSevenModes || !balanced) failures++;
+    results.push({
+      name: '13. Who Said It seven-mode bank integrity',
+      scope: 'Full game: 250 questions (50 levels x 5), seven rotating challenge formats',
+      passed: checked === 250 && prompts.size === 250 && allSevenModes && balanced && failures === 0,
+      details: `Checked ${checked} questions. Mode distribution: ${[...modeCounts.entries()].sort((a,b)=>a[0]-b[0]).map(([mode,count])=>`mode ${mode + 1}: ${count}`).join(', ')}. Invalid payloads or repeated prompts: ${failures}. ${failureLog.slice(0, 4).join('; ')}`,
+    });
+  }
+
+  // ===================================================================
+  // 14. VERSE BUILDER: 250 curated challenges across 10 stages
+  // ===================================================================
+  {
+    let checked = 0;
+    let failures = 0;
+    const challengeIds = new Set<string>();
+    const failureLog: string[] = [];
+    const mechanicsCount = new Map<string, number>();
+
+    for (let level = 1; level <= 50; level++) {
+      const items = buildLocalChallengesForLevel('verse-builder', level);
+      if (items.length !== 5) {
+        failures++;
+        failureLog.push(`L${level}: expected 5 challenges, got ${items.length}`);
+      }
+      for (const item of items) {
+        checked++;
+        if (challengeIds.has(item.id)) {
+          failures++;
+          failureLog.push(`${item.id}: duplicate challenge ID`);
+        }
+        challengeIds.add(item.id);
+
+        if (!item.question_text || !item.correct_answer || !item.explanation || !item.reference) {
+          failures++;
+          failureLog.push(`${item.id}: missing required textual field`);
+        }
+
+        const mechanic = item.metadata?.mechanic || 'unknown';
+        mechanicsCount.set(mechanic, (mechanicsCount.get(mechanic) || 0) + 1);
+
+        const isTyped = Boolean(item.metadata?.is_typed);
+        const isTiles = Boolean(item.metadata?.is_tiles);
+
+        if (isTyped) {
+          if (item.options.length > 0) {
+            failures++;
+            failureLog.push(`${item.id}: typed challenge should have empty options`);
+          }
+        } else if (isTiles) {
+          if (!Array.isArray(item.options) || item.options.length === 0) {
+            failures++;
+            failureLog.push(`${item.id}: word tiles question missing options`);
+          }
+        } else {
+          if (!Array.isArray(item.options) || item.options.length !== 4) {
+            failures++;
+            failureLog.push(`${item.id}: MC question does not have exactly 4 options`);
+          } else if (new Set(item.options).size !== 4) {
+            failures++;
+            failureLog.push(`${item.id}: MC options are not all unique`);
+          } else if (!item.options.includes(item.correct_answer)) {
+            failures++;
+            failureLog.push(`${item.id}: correct_answer "${item.correct_answer}" not found in options`);
+          }
+        }
+      }
+    }
+
+    results.push({
+      name: '14. Verse Builder 250-challenge curriculum and mechanics integrity',
+      scope: 'Full game: 250 challenges (50 levels x 5, 10 stages)',
+      passed: checked === 250 && failures === 0,
+      details: `Checked ${checked} challenges across 50 levels. Mechanics: ${[...mechanicsCount.entries()].map(([m, c]) => `${m}: ${c}`).join(', ')}. Failures: ${failures}. ${failureLog.slice(0, 4).join('; ')}`,
+    });
+  }
+
+  // ===================================================================
+  // 15. GUESS THE EMOJI — 250-CHALLENGE CURRICULUM & MECHANICS INTEGRITY
+  // ===================================================================
+  {
+    let checked = 0;
+    let failures = 0;
+    const failureLog: string[] = [];
+    const puzzleTypeCount = new Map<string, number>();
+    const difficultyCount = new Map<string, number>();
+
+    for (let level = 1; level <= 50; level++) {
+      const items = buildLocalChallengesForLevel('guess-the-emoji', level);
+      if (items.length !== 5) {
+        failures++;
+        failureLog.push(`Level ${level} has ${items.length} items, expected 5`);
+      }
+
+      for (const item of items) {
+        checked++;
+        const pType = item.metadata?.puzzle_type || 'standard';
+        const diff = item.metadata?.difficulty || 'Standard';
+        puzzleTypeCount.set(pType, (puzzleTypeCount.get(pType) || 0) + 1);
+        difficultyCount.set(diff, (difficultyCount.get(diff) || 0) + 1);
+
+        if (!item.question_text || !item.correct_answer || !item.reference || !item.explanation) {
+          failures++;
+          failureLog.push(`${item.id}: missing core fields`);
+        }
+        if (!item.metadata?.stage || item.metadata.stage < 1 || item.metadata.stage > 10) {
+          failures++;
+          failureLog.push(`${item.id}: invalid stage ${item.metadata?.stage}`);
+        }
+        if (!item.metadata?.timerSeconds || item.metadata.timerSeconds < 30) {
+          failures++;
+          failureLog.push(`${item.id}: invalid timerSeconds ${item.metadata?.timerSeconds}`);
+        }
+        if (!item.metadata?.points || item.metadata.points < 50) {
+          failures++;
+          failureLog.push(`${item.id}: invalid points ${item.metadata?.points}`);
+        }
+
+        if (item.metadata?.is_typed) {
+          if (Array.isArray(item.options) && item.options.length > 0) {
+            failures++;
+            failureLog.push(`${item.id}: typed challenge has non-empty options`);
+          }
+        } else {
+          if (!Array.isArray(item.options) || item.options.length !== 4) {
+            failures++;
+            failureLog.push(`${item.id}: MC question does not have exactly 4 options`);
+          } else if (new Set(item.options).size !== 4) {
+            failures++;
+            failureLog.push(`${item.id}: MC options are not all unique`);
+          } else if (!item.options.includes(item.correct_answer)) {
+            failures++;
+            failureLog.push(`${item.id}: correct_answer "${item.correct_answer}" not found in options`);
+          }
+        }
+      }
+    }
+
+    results.push({
+      name: '15. Guess The Emoji 250-challenge curriculum and advanced difficulty mechanics integrity',
+      scope: 'Full game: 250 challenges (50 levels x 5, 10 stages)',
+      passed: checked === 250 && failures === 0,
+      details: `Checked ${checked} challenges across 50 levels. Puzzle types: ${[...puzzleTypeCount.entries()].map(([m, c]) => `${m}: ${c}`).join(', ')}. Difficulties: ${[...difficultyCount.entries()].map(([d, c]) => `${d}: ${c}`).join(', ')}. Failures: ${failures}. ${failureLog.slice(0, 4).join('; ')}`,
+    });
+  }
+
+  // ===================================================================
   // SUMMARY REPORT
   // ===================================================================
   console.log('TEST EXECUTION REPORT:\n');
@@ -455,8 +743,8 @@ async function runQuizAccuracyTests() {
   if (allPassed) {
     console.log('ALL VERIFICATION CRITERIA PASSED.');
     console.log('Distinction:');
-    console.log(' - Full Bank (9,500 questions): verified 100% ID uniqueness and payload integrity.');
-    console.log(' - Deep Audit Sample (1,900 questions): verified substantive scripture passage accuracy,');
+    console.log(' - Full Bank (4,750 questions): verified 100% ID uniqueness and payload integrity.');
+    console.log(' - Deep Audit Sample (950 questions): verified substantive scripture passage accuracy,');
     console.log('   uniform Mulberry32 shuffling (~25% A/B/C/D), question-ID binding, and 10-mark scoring.');
     process.exit(0);
   } else {
