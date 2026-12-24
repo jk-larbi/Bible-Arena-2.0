@@ -209,7 +209,7 @@ export default function App() {
           <div>{renderActiveGame(activeGame)}</div>
         ) : (
           <Routes>
-            <Route path="/" element={<HomePage onSelectGame={handleSelectGame} onNavigateTab={handleSelectTab} />} />
+            <Route path="/" element={<HomePage onSelectGame={handleSelectGame} onNavigateTab={handleSelectTab} user={user} />} />
             <Route path="/multiplayer" element={<MultiplayerPage />} />
             <Route path="/leaderboard" element={<LeaderboardPage />} />
             <Route path="/challenges" element={<ChallengesPage onSelectGame={handleSelectGame} />} />
