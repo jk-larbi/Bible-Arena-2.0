@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: github-pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -30,7 +30,24 @@ jobs:
           node-version: 24.12.0
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript check
+        run: npm run lint
+
+      - name: Test quiz accuracy and scoring
+        run: npm run test:quiz
+      - name: Verify all 50 levels and game mechanics
+        run: npm run test:all-levels
+
+      - name: Validate staged Bible rebuild batches
+        run: npm run validate:rebuild
+
+      - name: Test multiplayer and 19-game catalogue
+        run: npm run test:multiplayer
+
+      - name: Optimize game artwork and logo
+        run: node scripts/optimizeImages.mjs
 
       - name: Build for GitHub Pages
         run: npm run build
