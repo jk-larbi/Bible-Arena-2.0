@@ -3,7 +3,7 @@ name: Deploy BibleArena to GitHub Pages
 on:
   push:
     branches:
-      - hosting/cloudflare-github-pages
+      - main
   workflow_dispatch:
 
 permissions:
@@ -19,10 +19,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out hosting branch
+      - name: Check out main branch
         uses: actions/checkout@v4
         with:
-          ref: hosting/cloudflare-github-pages
+          ref: main
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
